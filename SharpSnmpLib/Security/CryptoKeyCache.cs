@@ -1,5 +1,4 @@
-﻿using System.Text;
-
+﻿
 namespace Lextm.SharpSnmpLib.Security
 {
     /// <summary>
@@ -121,12 +120,8 @@ namespace Lextm.SharpSnmpLib.Security
         /// <returns></returns>
         private static string Stringanize(byte[] bytes)
         {
-            StringBuilder builder = new();
-            foreach (byte b in bytes)
-            {
-                builder.Append(b.ToString());
-            }
-            return builder.ToString();
+            // Keeps byte boundaries, so different arrays never share a key (#704).
+            return System.BitConverter.ToString(bytes);
         }
     }
 }

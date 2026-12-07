@@ -237,7 +237,8 @@ namespace Lextm.SharpSnmpLib.Messaging
 
             var response = await message.GetResponseAsync(endpoint, token).ConfigureAwait(false);
             var pdu = response.Pdu();
-            var errorFound = pdu.ErrorStatus.ToErrorCode() == ErrorCode.NoSuchName;
+            // Any error status (TooBig, GenError, NoSuchName, etc.) ends the walk (#697).
+            var errorFound = pdu.ErrorStatus.ToInt32() != 0 || pdu.Variables.Count == 0;
             return new Tuple<bool, Variable?>(!errorFound, errorFound ? null : pdu.Variables[0]);
         }
 

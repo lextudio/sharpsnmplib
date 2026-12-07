@@ -428,7 +428,7 @@ namespace Lextm.SharpSnmpLib.Security
                     authProtocol.PasswordToKey(shortKey,
                                                engineID);
                 int copyBytes = Math.Min(MaximumKeyLength - length,
-                                         authProtocol.DigestLength);
+                                         key.Length); // full digest, not the truncated DigestLength (#705)
                 Buffer.BlockCopy(key, 0, extendedKey, length, copyBytes);
                 length += copyBytes;
             }
