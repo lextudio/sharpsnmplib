@@ -184,12 +184,21 @@ public static partial class Messenger
     /// <summary>
     /// Performs asynchronous retrieval using the specified transport.
     /// </summary>
-    public static async Task<IList<Variable>> GetAsync(
+    public static Task<IList<Variable>> GetAsync(
         VersionCode version,
         IPEndPoint endpoint,
         OctetString community,
         IList<Variable> variables,
         ISnmpTransport transport)
+        => GetAsyncCoreAsync(version, endpoint, community, variables, transport, CancellationToken.None);
+
+    private static async Task<IList<Variable>> GetAsyncCoreAsync(
+        VersionCode version,
+        IPEndPoint endpoint,
+        OctetString community,
+        IList<Variable> variables,
+        ISnmpTransport transport,
+        CancellationToken token)
     {
         var dispatcher = new SnmpDispatcher();
         ISnmpTarget target;
@@ -215,7 +224,9 @@ public static partial class Messenger
             new GetRequestPdu()
             {
                 VariableBindings = new VarBindList(variables.ToArray())
-            }
+            },
+            true,
+            token
         ) as ResponsePdu;
 
         return response!.VariableBindings!.ToList();
@@ -290,7 +301,13 @@ public static partial class Messenger
     public static Task<IList<Variable>> GetAsync(VersionCode version, IPEndPoint endpoint, OctetString community, IList<Variable> variables, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        return GetAsync(version, endpoint, community, variables);
+        return GetAsyncOverUdpAsync(version, endpoint, community, variables, token);
+    }
+
+    private static async Task<IList<Variable>> GetAsyncOverUdpAsync(VersionCode version, IPEndPoint endpoint, OctetString community, IList<Variable> variables, CancellationToken token)
+    {
+        using var transport = new BasicUdpTransport(endpoint);
+        return await GetAsyncCoreAsync(version, endpoint, community, variables, transport, token).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -306,18 +323,33 @@ public static partial class Messenger
     public static Task<IList<Variable>> SetAsync(VersionCode version, IPEndPoint endpoint, OctetString community, IList<Variable> variables, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        return SetAsync(version, endpoint, community, variables);
+        return SetAsyncOverUdpAsync(version, endpoint, community, variables, token);
+    }
+
+    private static async Task<IList<Variable>> SetAsyncOverUdpAsync(VersionCode version, IPEndPoint endpoint, OctetString community, IList<Variable> variables, CancellationToken token)
+    {
+        using var transport = new BasicUdpTransport(endpoint);
+        return await SetAsyncCoreAsync(version, endpoint, community, variables, transport, token).ConfigureAwait(false);
     }
 
     /// <summary>
     /// Performs asynchronous update using the specified transport.
     /// </summary>
-    public static async Task<IList<Variable>> SetAsync(
+    public static Task<IList<Variable>> SetAsync(
         VersionCode version,
         IPEndPoint endpoint,
         OctetString community,
         IList<Variable> variables,
         ISnmpTransport transport)
+        => SetAsyncCoreAsync(version, endpoint, community, variables, transport, CancellationToken.None);
+
+    private static async Task<IList<Variable>> SetAsyncCoreAsync(
+        VersionCode version,
+        IPEndPoint endpoint,
+        OctetString community,
+        IList<Variable> variables,
+        ISnmpTransport transport,
+        CancellationToken token)
     {
         if (version == VersionCode.V3)
         {
@@ -338,7 +370,9 @@ public static partial class Messenger
             new SetRequestPdu()
             {
                 VariableBindings = new VarBindList(variables.ToArray())
-            }
+            },
+            true,
+            token
         ) as ResponsePdu;
 
         return response!.VariableBindings!.ToList();
@@ -1163,14 +1197,25 @@ public static partial class Messenger
     public static Task SendTrapV1Async(EndPoint receiver, IPAddress agent, OctetString community, ObjectIdentifier enterprise, GenericCode generic, int specific, uint timestamp, IList<Variable> variables, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        return SendTrapV1Async(receiver, agent, community, enterprise, generic, specific, timestamp, variables);
+        if (receiver is not IPEndPoint endpoint)
+        {
+            throw new ArgumentException("receiver must be an IPEndPoint instance.", nameof(receiver));
+        }
+
+        return SendTrapV1OverUdpAsync(endpoint, agent, community, enterprise, generic, specific, timestamp, variables, token);
+    }
+
+    private static async Task SendTrapV1OverUdpAsync(IPEndPoint endpoint, IPAddress agent, OctetString community, ObjectIdentifier enterprise, GenericCode generic, int specific, uint timestamp, IList<Variable> variables, CancellationToken token)
+    {
+        using var transport = new BasicUdpTransport(endpoint);
+        await SendTrapV1CoreAsync(endpoint, agent, community, enterprise, generic, specific, timestamp, variables, transport, token).ConfigureAwait(false);
     }
 
     /// <summary>
     /// Sends trap V1 Async using the specified transport.
     /// </summary>
     [System.CLSCompliant(false)]
-    public static async Task SendTrapV1Async(
+    public static Task SendTrapV1Async(
         IPEndPoint endpoint,
         IPAddress agent,
         OctetString community,
@@ -1180,6 +1225,19 @@ public static partial class Messenger
         uint timestamp,
         IList<Variable> variables,
         ISnmpTransport transport)
+        => SendTrapV1CoreAsync(endpoint, agent, community, enterprise, generic, specific, timestamp, variables, transport, CancellationToken.None);
+
+    private static async Task SendTrapV1CoreAsync(
+        IPEndPoint endpoint,
+        IPAddress agent,
+        OctetString community,
+        ObjectIdentifier enterprise,
+        GenericCode generic,
+        int specific,
+        uint timestamp,
+        IList<Variable> variables,
+        ISnmpTransport transport,
+        CancellationToken token)
     {
         if (agent == null)
         {
@@ -1212,7 +1270,8 @@ public static partial class Messenger
             new CommunityTarget(VersionCode.V1, community),
             endpoint,
             pdu,
-            false).ConfigureAwait(false);
+            false,
+            token).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -1248,7 +1307,7 @@ public static partial class Messenger
     /// Sends trap V2 Async using the specified transport.
     /// </summary>
     [System.CLSCompliant(false)]
-    public static async Task SendTrapV2Async(
+    public static Task SendTrapV2Async(
         int requestId,
         VersionCode version,
         IPEndPoint endpoint,
@@ -1258,6 +1317,19 @@ public static partial class Messenger
         uint timestamp,
         IList<Variable> variables,
         ISnmpTransport transport)
+        => SendTrapV2CoreAsync(requestId, version, endpoint, community, contextName, enterprise, timestamp, variables, transport, CancellationToken.None);
+
+    private static async Task SendTrapV2CoreAsync(
+        int requestId,
+        VersionCode version,
+        IPEndPoint endpoint,
+        OctetString community,
+        OctetString contextName,
+        ObjectIdentifier enterprise,
+        uint timestamp,
+        IList<Variable> variables,
+        ISnmpTransport transport,
+        CancellationToken token)
     {
         if (version != VersionCode.V2)
         {
@@ -1288,8 +1360,9 @@ public static partial class Messenger
             new CommunityTarget(version, community),
             endpoint,
             pdu,
-            false
-        );
+            false,
+            token
+        ).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -1311,7 +1384,18 @@ public static partial class Messenger
     public static Task SendTrapV2Async(int requestId, VersionCode version, EndPoint receiver, OctetString community, ObjectIdentifier enterprise, uint timestamp, IList<Variable> variables, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        return SendTrapV2Async(requestId, version, receiver, community, enterprise, timestamp, variables);
+        if (receiver is not IPEndPoint endpoint)
+        {
+            throw new ArgumentException("receiver must be an IPEndPoint instance.", nameof(receiver));
+        }
+
+        return SendTrapV2OverUdpAsync(requestId, version, endpoint, community, enterprise, timestamp, variables, token);
+    }
+
+    private static async Task SendTrapV2OverUdpAsync(int requestId, VersionCode version, IPEndPoint endpoint, OctetString community, ObjectIdentifier enterprise, uint timestamp, IList<Variable> variables, CancellationToken token)
+    {
+        using var transport = new BasicUdpTransport(endpoint);
+        await SendTrapV2CoreAsync(requestId, version, endpoint, community, OctetString.Empty, enterprise, timestamp, variables, transport, token).ConfigureAwait(false);
     }
 
     /// <summary>

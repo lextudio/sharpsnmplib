@@ -10,13 +10,13 @@ namespace Lextm.SharpSnmpLib.Security;
 public class DefaultPrivacyProvider : IPrivacyProvider
 {
     /// <inheritdoc/>
-    public int PrivacyParametersLength => throw new NotImplementedException();
+    public int PrivacyParametersLength => 0;
 
     /// <inheritdoc/>
-    public int EngineTime => throw new NotImplementedException();
+    public int EngineTime => 0;
 
     /// <inheritdoc/>
-    public int EngineBoots => throw new NotImplementedException();
+    public int EngineBoots => 0;
 
     /// <inheritdoc/>
     public IAuthenticationProvider AuthenticationProvider { get; }

@@ -38,7 +38,21 @@ public sealed class Header
     /// <summary>
     /// Initializes a new instance of <see cref="Header"/> from legacy SNMP data.
     /// </summary>
-    public Header(ISnmpData data) => throw new NotImplementedException();
+    public Header(ISnmpData data)
+    {
+        if (data == null)
+        {
+            throw new ArgumentNullException(nameof(data));
+        }
+
+        var writer = new AsnWriter(AsnEncodingRules.BER);
+        data.WriteTo(writer);
+        var fields = new AsnReader(writer.Encode(), AsnEncodingRules.BER).ReadSequence();
+        _messageId = (int)fields.ReadInteger();
+        _maxSize = (int)fields.ReadInteger();
+        var flags = fields.ReadOctetString();
+        SecurityLevel = ToSecurityLevel((MsgFlag)(flags.Length > 0 ? flags[0] : 0));
+    }
 
     /// <summary>
     /// Initializes a new instance of <see cref="Header"/> with a message id only.
@@ -80,17 +94,28 @@ public sealed class Header
     /// <summary>
     /// Gets the data for the specified version (legacy compatibility).
     /// </summary>
-    public ISnmpData GetData(VersionCode version) => throw new NotImplementedException();
+    public ISnmpData GetData(VersionCode version) => version == VersionCode.V3 ? ToSequence() : null!;
 
     /// <summary>
     /// Converts to a <see cref="Sequence"/>.
     /// </summary>
-    public Sequence ToSequence() => throw new NotImplementedException();
+    public Sequence ToSequence()
+    {
+        ISnmpData? messageId = null;
+        ISnmpData? flags = null;
+        if (_messageId is int id)
+        {
+            messageId = new Integer32(id);
+            flags = new OctetString(new[] { (byte)ToMsgFlags(SecurityLevel) });
+        }
+
+        return new Sequence(null, messageId, new Integer32(_maxSize), flags, new Integer32((int)SecurityModel.Usm));
+    }
 
     /// <summary>
     /// Returns a string representation.
     /// </summary>
-    public override string ToString() => throw new NotImplementedException();
+    public override string ToString() => $"Header: messageId: {_messageId};maxMessageSize: {_maxSize};securityBits: 0x{(byte)ToMsgFlags(SecurityLevel):X2};securityModel: {(int)SecurityModel.Usm}";
 
     internal HeaderData ToHeaderData()
     {

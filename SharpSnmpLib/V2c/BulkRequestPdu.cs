@@ -45,7 +45,7 @@ namespace Lextm.SharpSnmpLib
         /// <summary>
         /// Returns a string representation.
         /// </summary>
-        public override string ToString() => throw new NotImplementedException();
+        public override string ToString() => $"GET BULK request PDU: seq: {RequestId}; non-repeaters: {NonRepeaters}; max-repetitions: {MaxRepetitions}; variable count: {VariableBindings?.Count() ?? 0}";
 
         /// <summary>
         /// Reads a value from an ASN.1 reader.

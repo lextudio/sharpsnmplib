@@ -67,7 +67,16 @@ public class TrapV1Pdu : ISnmpData
     public IList<Variable> Variables { get; }
 
     /// <inheritdoc/>
-    public void WriteTo(AsnWriter writer) => throw new NotImplementedException();
+    public void WriteTo(AsnWriter writer)
+        => new TrapPdu
+        {
+            Enterprise = Enterprise,
+            AgentAddress = new System.Net.IPAddress(AgentAddress.GetRaw()),
+            GenericTrap = (int)Generic,
+            SpecificTrap = Specific,
+            TimeStamp = TimeStamp.ToUInt32(),
+            VariableBindings = new VarBindList((Variables ?? new List<Variable>()).ToArray())
+        }.WriteTo(writer);
 
     /// <inheritdoc/>
     public override string ToString() => $"TrapV1Pdu: enterprise={Enterprise}";

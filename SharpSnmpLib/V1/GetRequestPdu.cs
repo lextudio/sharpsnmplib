@@ -47,7 +47,7 @@ namespace Lextm.SharpSnmpLib
         /// <summary>
         /// Returns a string representation.
         /// </summary>
-        public override string ToString() => throw new NotImplementedException();
+        public override string ToString() => $"GET request PDU: seq: {RequestId}; status: {ErrorStatus}; index: {ErrorIndex}; variable count: {VariableBindings?.Count() ?? 0}";
 
         /// <inheritdoc/>
         public override void WriteTo(AsnWriter writer)

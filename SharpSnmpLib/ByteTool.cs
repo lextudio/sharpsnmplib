@@ -108,5 +108,10 @@ public static class ByteTool
     /// Packs an SNMP message (v12 compatibility stub).
     /// </summary>
     public static Sequence PackMessage(byte[]? length, VersionCode version, ISegment header, ISegment parameters, ISnmpData data)
-        => throw new NotImplementedException();
+    {
+        if (header == null) throw new ArgumentNullException(nameof(header));
+        if (parameters == null) throw new ArgumentNullException(nameof(parameters));
+        if (data == null) throw new ArgumentNullException(nameof(data));
+        return new Sequence(length, new Integer32((int)version), header.GetData(version), parameters.GetData(version), data);
+    }
 }

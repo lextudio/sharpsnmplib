@@ -73,9 +73,10 @@ namespace Lextm.SharpSnmpLib.Messaging
             byte[] buffer = GC.AllocateArray<byte>(MaxUdpSize, pinned: true);
 
             var received = await _udpClient.Client.ReceiveFromAsync(
-                buffer,
+                buffer.AsMemory(),
                 SocketFlags.None,
-                targetEndPoint);
+                targetEndPoint,
+                cancellationToken).ConfigureAwait(false);
 
             var receivedBytes = received.ReceivedBytes;
 

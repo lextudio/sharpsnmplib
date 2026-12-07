@@ -20,7 +20,13 @@ namespace Lextm.SharpSnmpLib
         /// </summary>
         public IP(string address)
         {
-            AddressBytes = Encoding.UTF8.GetBytes(address);
+            var parsed = System.Net.IPAddress.Parse(address);
+            if (parsed.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork)
+            {
+                throw new ArgumentException("IpAddress must be an IPv4 address.", nameof(address));
+            }
+
+            AddressBytes = parsed.GetAddressBytes();
         }
 
         /// <summary>
