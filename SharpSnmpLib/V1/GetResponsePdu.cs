@@ -47,10 +47,7 @@ namespace Lextm.SharpSnmpLib
         }
 
         /// <summary>Returns a string representation.</summary>
-        public override string ToString()
-        {
-            return $"ResponsePdu: requestId={RequestId}; errorStatus={ErrorStatus}; errorIndex={ErrorIndex}";
-        }
+        public override string ToString() => $"Response PDU: seq: {RequestId}; status: {ErrorStatus}; index: {ErrorIndex}; variable count: {VariableBindings?.Count() ?? 0}";
 
         /// <summary>
         /// Reads a value from an ASN.1 reader.

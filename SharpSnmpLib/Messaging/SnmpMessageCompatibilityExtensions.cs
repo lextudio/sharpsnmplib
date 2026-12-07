@@ -51,6 +51,9 @@ public sealed class LegacyPdu : ISnmpPdu
         return false;
     }
 
+    /// <inheritdoc/>
+    public override string ToString() => _pdu.ToString()!;
+
     /// <summary>
     /// Gets variables.
     /// </summary>

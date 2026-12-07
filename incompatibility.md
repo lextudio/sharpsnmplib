@@ -46,7 +46,7 @@ Measured with `api-compare/api-parity` (run `dotnet run -c Release` in that fold
 
 - **Root cause**: v12 had 38 `[RequiresUnreferencedCode]` annotations on `Messenger`, `SnmpMessageExtension`, and `Discovery` methods. The only actual reflection was `Type.GetType("Mono.Runtime")` in `IsRunningOnMono()`. v13 eliminates all annotations because:
   - `IsRunningOnMono()` removed, replaced with trim-safe `OperatingSystem.Is*()` calls.
-  - `SnmpMessageExtension.GetResponseAsync()` throws `NotImplementedException` (use `SnmpDispatcher.SendPdu` instead).
+  - `SnmpMessageExtension.GetResponseAsync()` and `Messenger` send through `SnmpDispatcher`, which needs no reflection.
   - `SnmpDispatcher`-based architecture uses compile-time `switch` expressions, no reflection.
 - **Affected types**: `Messenger`, `SnmpMessageExtension`, `Discovery`, `Net6Messenger`, `Net6SnmpMessageExtension`, `Net6Discovery`
 - **Migration guidance**: Consumers targeting Native AOT in v13 should no longer see trim/AOT warnings from SharpSnmpLib. Library has `<IsAotCompatible>true</IsAotCompatible>` as of v13.
@@ -71,7 +71,7 @@ Measured with `api-compare/api-parity` (run `dotnet run -c Release` in that fold
 
 ## [Code Fix] Privacy key extension used `TruncatedDigestSize` instead of `DigestSize` (issue #705)
 
-- **Root cause**: `TripleDESPrivacyProvider.ExtendShortKey` advanced its write cursor by `IAuthenticationProvider.TruncatedDigestSize` on each iteration, re-running password-to-key (P2K) each time. When the gap to fill exceeded `TruncatedDigestSize`, the loop ran a second iteration and copied the *leading octets of the same K2 block again* instead of the remaining octets. Per [draft-reeder-snmpv3-usm-3desede-00 §2.1 and Appendix B.1](https://datatracker.ietf.org/doc/html/draft-reeder-snmpv3-usm-3desede-00), key extension must chain the **full** P2K output: `K1 = P2K(passphrase)`, `K2 = P2K(K1)`, `localized = K1 || K2`. v12 already did this (it used `DigestLength`); v13 was a regression.
+- **Root cause**: `TripleDESPrivacyProvider.ExtendShortKey` advanced its write cursor by `IAuthenticationProvider.TruncatedDigestSize` on each iteration, re-running password-to-key (P2K) each time. When the gap to fill exceeded `TruncatedDigestSize`, the loop ran a second iteration and copied the *leading octets of the same K2 block again* instead of the remaining octets. Per [draft-reeder-snmpv3-usm-3desede-00 §2.1 and Appendix B.1](https://datatracker.ietf.org/doc/html/draft-reeder-snmpv3-usm-3desede-00), key extension must chain the **full** P2K output: `K1 = P2K(passphrase)`, `K2 = P2K(K1)`, `localized = K1 || K2`. v12 has the same defect: its `DigestLength` is the truncated HMAC length (12 for MD5), not the full digest size (16).
 - **Affected types**: `TripleDESPrivacyProvider.ExtendShortKey` (`SharpSnmpLib/V3/Security/Privacy/TripleDESPrivacyProvider.cs`), and by shared use `AESPrivacyProviderBase` (`SharpSnmpLib/V3/Security/Privacy/AESPrivacyProviderBase.cs`, both the encrypt and decrypt paths).
 - **Affected combinations** (only those where `keyLength - DigestSize > TruncatedDigestSize`):
   | Privacy | Auth | Gap | Affected |
@@ -82,5 +82,36 @@ Measured with `api-compare/api-parity` (run `dotnet run -c Release` in that fold
   | AES-128 (16) | MD5 (16/12) | 0 | no |
   | 3DES / AES-* | SHA-1 (20/12) | ≤12 | no |
 - **Impact**: the corrupted trailing octets are the pre-IV (3DES §5.1.1.1.2), so sender and receiver derived different IVs and 3DES+MD5 / AES-256+MD5 traffic could not be decrypted by a conformant peer. With MD5 the buggy 32-octet key ended in `...F44A90650EE0A3A40ABF79EF | F44A9065` instead of the draft's `...F44A90650EE0A3A40ABFAC5ACC12`.
-- **Migration guidance**: none for callers — this restores v12 wire behavior. Any peer that interoperated with a v13 beta build's 3DES+MD5 or AES-256+MD5 output will no longer be able to decrypt it (or vice versa); v13 is still beta, so no compatibility shim is provided. See `Tests/ExtendShortKeyTest.cs` (draft Appendix B.1 vectors) and `Tests/PrivacyKeyChainingRoundTripTest.cs` (round-trip across all privacy/auth combinations).
+- **Migration guidance**: no source change, but **this changes wire behavior from v12**. For 3DES+MD5 and AES-256+MD5, a fixed v13 build cannot exchange encrypted messages with peers running v12 (verified with 12.5.7 and 12.5.8) or v13 up to 13.0.0-beta.3. Upgrade both ends together, or use SHA-1 or SHA-2 authentication, which is not affected. No compatibility shim is provided. See `Tests/ExtendShortKeyTest.cs` (draft Appendix B.1 vectors) and `Tests/PrivacyKeyChainingRoundTripTest.cs` (round-trip across all privacy/auth combinations).
 - **Test note**: `MessageParsingTest.FullMessageTest_MD5_TripleDES` previously carried a hard-coded packet that had itself been produced by the non-conformant derivation (its `Scope` encoding quirk, including the `04 0E` length byte for a 13-octet engine ID, matches what this library emits). The vector was regenerated with the conformant implementation, so the test again decrypts through the normal `IPrivacyProvider.DecryptMessage` path.
+
+## [API] Target framework `net471` dropped
+
+- **Root cause**: v13 is built on `System.Formats.Asn1` and `Span<byte>` APIs and targets `net8.0` only (12.5.8 targets `net471` and `net8.0`).
+- **Affected types**: the whole package.
+- **Migration guidance**: .NET Framework applications must stay on v12.
+
+## [API] Type hierarchy and member type changes
+
+- **Root cause**: v13 replaced the v12 object model with `Pdu`/`IScope`/`SnmpV*Message` types; the v12 names are kept as compatibility facades.
+- **Affected types and changes**:
+  - PDU classes no longer implement `ISnmpPdu` (`message.Pdu()` returns a `LegacyPdu` facade); `ISnmpPdu` no longer extends `ISnmpData`.
+  - `Scope`, `Header` and `SecurityParameters` no longer implement `ISegment`.
+  - Return types: `ISnmpMessage.Scope` is `IScope`; `Scope.Pdu` is `Pdu`; `Scope.ContextName` is `string`; `Scope.ContextEngineId` is `ReadOnlyMemory<byte>`; `SecurityParameters.AuthenticationParameters`/`PrivacyParameters` are `OctetString?`; `AgentFoundEventArgs.Variable` is `Variable?`; the type of `DefaultAuthenticationProvider.Instance` changed.
+  - Data types changed from sealed classes to structs; PDU and provider classes are no longer sealed; `MalformedPdu` derives from `Pdu`; `AESPrivacyProviderBase` has a different base class.
+  - `TripleDESPrivacyProvider`: the `Encrypt`/`Decrypt(byte[], byte[], byte[])` signatures and whether `PrivacyParametersLength` is static changed.
+  - The `Variable` constructor no longer has a default value for `data`.
+  - A number of parameters were renamed and other signatures differ in detail. These are not listed one by one, and the parity tool does not report them.
+- **Migration guidance**: recompile and fix the reported errors. Code using named arguments, or testing a PDU with `is ISnmpPdu` or `is ISegment`, needs review; the latter compiles but no longer matches.
+
+## [API] Exceptions are no longer binary-serializable
+
+- **Root cause**: legacy formatter-based serialization is obsolete in .NET 8.
+- **Affected types**: `SnmpException`, `OperationException`, `ErrorException`, `TimeoutException`.
+- **Migration guidance**: log or transfer the properties you need instead of serializing the exception. Their inheritance and `ToString()` output follow v12, except that `ErrorException.ToString()` without a response returns the message and agent instead of an empty string.
+
+## [Behavior] Sequences not yet equivalent to v12
+
+- **Root cause**: nested sequences are kept in encoded form by the parser.
+- **Affected types**: `DataFactory`, `Sequence`, `VarBindList`.
+- **Migration guidance**: do not rely on a parsed nested sequence being a `Sequence` instance. A variable binding whose value is a sequence still throws `NotImplementedException`.

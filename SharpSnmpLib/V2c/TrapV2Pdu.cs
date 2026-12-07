@@ -97,10 +97,7 @@ namespace Lextm.SharpSnmpLib
         }
 
         /// <inheritdoc/>
-        public override string ToString()
-        {
-            return $"TrapV2Pdu: enterprise={Enterprise}; timestamp={TimeStamp}";
-        }
+        public override string ToString() => $"TRAP v2 PDU: request ID: {RequestId}; enterprise: {Enterprise}; time stamp: {new TimeTicks(TimeStamp)}; variable count: {VarBindList.CountWithoutTrapHeader(VariableBindings)}";
 
         /// <summary>
         /// Decorates variable bindings with timestamp and enterprise metadata.

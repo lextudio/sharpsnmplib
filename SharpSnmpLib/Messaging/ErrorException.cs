@@ -6,7 +6,7 @@ namespace Lextm.SharpSnmpLib.Messaging;
 /// <summary>
 /// Represents the ErrorException type.
 /// </summary>
-public sealed class ErrorException : SnmpException
+public sealed class ErrorException : OperationException
 {
     /// <summary>
     /// Initializes a new instance of <see cref="ErrorException"/>.
@@ -31,31 +31,19 @@ public sealed class ErrorException : SnmpException
     {
     }
 
-    private ErrorException(string message, IPAddress address, ISnmpMessage response)
-        : base($"{message}: receiver={address}; response={response}")
-    {
-        Address = address;
-        Response = response;
-    }
-
     /// <summary>
-    /// Gets address.
+    /// Gets address (alias for <see cref="OperationException.Agent"/>).
     /// </summary>
-    public IPAddress? Address { get; set; }
-
-    /// <summary>
-    /// Gets agent (legacy alias for Address).
-    /// </summary>
-    public IPAddress? Agent
+    public IPAddress? Address
     {
-        get => Address;
-        set => Address = value;
+        get => Agent;
+        set => Agent = value;
     }
 
     /// <summary>
     /// Gets response.
     /// </summary>
-    public ISnmpMessage? Response { get; }
+    public ISnmpMessage? Response { get; private set; }
 
     /// <summary>
     /// Gets body (legacy alias for Response).
@@ -63,23 +51,29 @@ public sealed class ErrorException : SnmpException
     public ISnmpMessage? Body => Response;
 
     /// <summary>
-    /// Gets details (legacy compatibility).
+    /// Gets details.
     /// </summary>
-    protected string Details => Message;
+    protected override string Details
+    {
+        get
+        {
+            var pdu = Response?.Scope?.Pdu;
+            if (pdu == null)
+            {
+                return base.Details;
+            }
+
+            var index = pdu.ErrorIndex.ToInt32();
+            var id = index > 0 ? pdu.VariableBindings?.Skip(index - 1).Select(v => v.Id.ToString()).FirstOrDefault() : null;
+            return $"{Message}. {(ErrorCode)pdu.ErrorStatus.ToInt32()}. Index: {index}. Errored Object ID: {id}";
+        }
+    }
 
     /// <summary>
     /// Creates an <see cref="ErrorException"/> for a failed SNMP response.
     /// </summary>
     public static ErrorException Create(string message, IPAddress address, ISnmpMessage response)
     {
-        return new ErrorException(message, address, response);
-    }
-
-    /// <summary>
-    /// Creates an <see cref="OperationException"/> for a failed operation without a response.
-    /// </summary>
-    public static OperationException Create(string message, IPAddress agent)
-    {
-        return OperationException.Create(message, agent);
+        return new ErrorException(message) { Agent = address, Response = response };
     }
 }

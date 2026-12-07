@@ -79,5 +79,5 @@ public class TrapV1Pdu : ISnmpData
         }.WriteTo(writer);
 
     /// <inheritdoc/>
-    public override string ToString() => $"TrapV1Pdu: enterprise={Enterprise}";
+    public override string ToString() => $"SNMPv1 TRAP PDU: agent address: {AgentAddress}; time stamp: {TimeStamp}; enterprise: {Enterprise}; generic: {Generic}; specific: {Specific}; varbind count: {Variables.Count}";
 }

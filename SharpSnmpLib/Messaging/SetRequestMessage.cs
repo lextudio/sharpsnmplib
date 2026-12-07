@@ -135,8 +135,5 @@ public sealed class SetRequestMessage : ISnmpMessage, ILegacyV3Request
     /// <summary>
     /// Returns a <see cref="string"/> that represents this <see cref="SetRequestMessage"/>.
     /// </summary>
-    public override string ToString()
-    {
-        return _message.ToString() ?? base.ToString()!;
-    }
+    public override string ToString() => $"SET request message: version: {Version}; {Parameters.UserName}; {_message.Scope?.Pdu}";
 }

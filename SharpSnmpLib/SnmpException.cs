@@ -15,8 +15,11 @@ public class SnmpException : Exception
     {
     }
 
-    /// <summary>Gets details (legacy compatibility).</summary>
-    protected string Details => Message;
+    /// <summary>Gets the text returned by <see cref="ToString"/>.</summary>
+    protected virtual string Details => base.ToString();
+
+    /// <inheritdoc/>
+    public override string ToString() => Details;
 
     /// <summary>
     /// Initializes a new instance of SnmpException.
@@ -66,12 +69,12 @@ public class OperationException : SnmpException
     /// <summary>
     /// Gets the agent IP address.
     /// </summary>
-    public IPAddress? Agent { get; protected set; }
+    public IPAddress? Agent { get; set; }
 
     /// <summary>
     /// Gets details.
     /// </summary>
-    protected string Details => Message;
+    protected override string Details => $"{Message}. Agent: {Agent}";
 
     /// <summary>
     /// Creates an <see cref="OperationException"/>.

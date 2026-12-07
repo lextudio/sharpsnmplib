@@ -193,8 +193,5 @@ public sealed class TrapV1Message : ISnmpMessage
     /// <summary>
     /// Returns a string representation.
     /// </summary>
-    public override string ToString()
-    {
-        return $"TrapV1Message: enterprise={Enterprise}; generic={Generic}; specific={Specific}; vars={_variables.Count}";
-    }
+    public override string ToString() => $"SNMPv1 trap: SNMPv1 TRAP PDU: agent address: {AgentAddress}; time stamp: {new TimeTicks(TimeStamp)}; enterprise: {Enterprise}; generic: {Generic}; specific: {Specific}; varbind count: {_variables.Count}";
 }

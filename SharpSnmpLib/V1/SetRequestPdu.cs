@@ -32,10 +32,7 @@ namespace Lextm.SharpSnmpLib
         }
 
         /// <summary>Returns a string representation.</summary>
-        public override string ToString()
-        {
-            return $"SetRequestPdu: requestId={RequestId}; vars={VariableBindings?.Count() ?? 0}";
-        }
+        public override string ToString() => $"SET request PDU: seq: {RequestId}; status: {ErrorStatus}; index: {ErrorIndex}; variable count: {VariableBindings?.Count() ?? 0}";
 
         /// <inheritdoc/>
         public override void WriteTo(AsnWriter writer)

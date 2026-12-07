@@ -20,6 +20,22 @@ namespace Lextm.SharpSnmpLib
         /// </summary>
         public bool IsEmpty => _variableBindings?.Count == 0;
 
+        // Counts the bindings a caller supplied to a TRAP v2 or INFORM PDU, leaving out
+        // sysUpTime.0 and snmpTrapOID.0 that encoding inserts at the front.
+        internal static int CountWithoutTrapHeader(VarBindList? list)
+        {
+            var variables = list?._variableBindings;
+            if (variables == null)
+            {
+                return 0;
+            }
+
+            var hasHeader = variables.Count >= 2
+                && variables[0].Id.ToString() == "1.3.6.1.2.1.1.3.0"
+                && variables[1].Id.ToString() == "1.3.6.1.6.3.1.1.4.1.0";
+            return hasHeader ? variables.Count - 2 : variables.Count;
+        }
+
         /// <summary>
         /// Initializes a new instance of VarBindList.
         /// </summary>

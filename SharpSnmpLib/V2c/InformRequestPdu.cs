@@ -31,7 +31,7 @@ namespace Lextm.SharpSnmpLib
         /// <summary>
         /// Returns a string representation.
         /// </summary>
-        public override string ToString() => $"INFORM request PDU: seq: {RequestId}; status: {ErrorStatus}; index: {ErrorIndex}; variable count: {VariableBindings?.Count() ?? 0}";
+        public override string ToString() => $"INFORM request PDU: seq: {RequestId}; enterprise: {Enterprise}; time stamp: {new TimeTicks(TimeStamp)}; variable count: {VarBindList.CountWithoutTrapHeader(VariableBindings)}";
 
         /// <summary>
         /// Initializes a legacy-compatible instance of <see cref="InformRequestPdu"/>.

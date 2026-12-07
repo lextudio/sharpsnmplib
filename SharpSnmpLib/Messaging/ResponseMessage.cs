@@ -150,8 +150,5 @@ public sealed class ResponseMessage : ISnmpMessage
     }
 
     /// <inheritdoc/>
-    public override string ToString()
-    {
-        return _message.ToString() ?? base.ToString()!;
-    }
+    public override string ToString() => $"Response message: version: {Version}; {Parameters.UserName}; {_message.Scope?.Pdu}";
 }

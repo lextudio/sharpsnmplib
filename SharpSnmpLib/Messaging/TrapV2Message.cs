@@ -218,10 +218,7 @@ public sealed class TrapV2Message : ISnmpMessage
     /// <summary>
     /// Returns a <see cref="string"/> that represents the current <see cref="TrapV2Message"/>.
     /// </summary>
-    public override string ToString()
-    {
-        return $"TrapV2Message: version={Version}; enterprise={Enterprise}; vars={_variables.Count}";
-    }
+    public override string ToString() => $"SNMPv2 trap: time stamp: {TimeStamp}; community: {Parameters.UserName}; enterprise: {Enterprise}; varbind count: {_variables.Count}";
 
     /// <inheritdoc/>
     public VersionCode ProtocolVersion => _message?.ProtocolVersion ?? Version;

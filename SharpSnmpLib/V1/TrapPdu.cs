@@ -37,6 +37,9 @@ namespace Lextm.SharpSnmpLib
         public override Asn1Tag PduType => SnmpAsnTags.TrapMsg;
 
         /// <inheritdoc/>
+        public override string ToString() => $"SNMPv1 TRAP PDU: agent address: {AgentAddress}; time stamp: {new TimeTicks(TimeStamp)}; enterprise: {Enterprise}; generic: {(GenericCode)GenericTrap}; specific: {SpecificTrap}; varbind count: {VariableBindings?.Count() ?? 0}";
+
+        /// <inheritdoc/>
         public override void WriteTo(AsnWriter writer)
         {
             using (_ = writer.PushSequence(tag: PduType))

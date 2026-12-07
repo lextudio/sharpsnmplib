@@ -149,8 +149,5 @@ public sealed class ReportMessage : ISnmpMessage
     }
 
     /// <inheritdoc />
-    public override string ToString()
-    {
-        return $"REPORT request message: version: {Version}; {Message.SecurityParameters.SecurityName}; {Message.Scope?.Pdu}";
-    }
+    public override string ToString() => $"REPORT request message: version: {Version}; {Parameters.UserName}; {Message.Scope?.Pdu}";
 }

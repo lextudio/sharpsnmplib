@@ -214,8 +214,5 @@ public sealed class InformRequestMessage : ISnmpMessage
     /// <summary>
     /// Returns a string representation.
     /// </summary>
-    public override string ToString()
-    {
-        return $"InformRequestMessage: version={Version}; enterprise={Enterprise}; vars={_variables.Count}";
-    }
+    public override string ToString() => $"INFORM request message: time stamp: {TimeStamp}; community: {Parameters.UserName}; enterprise: {Enterprise}; varbind count: {_variables.Count}";
 }
