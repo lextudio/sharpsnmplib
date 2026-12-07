@@ -1,5 +1,39 @@
 # Release Notes
 
+## 13.0.0-beta.4 - Released on 2026-12-06
+
+**NuGet Package**
+
+[![NuGet Version](https://img.shields.io/nuget/vpre/Lextm.SharpSnmpLib)
+](https://www.nuget.org/packages/Lextm.SharpSnmpLib/13.0.0-beta.4)
+
+**Supported Platforms**
+
+* .NET 8 and above.
+
+**Changes Since 13.0.0-beta.3**
+
+* Moved the types back to the `Lextm.SharpSnmpLib` namespace and restored more of the v12 API.
+* Fixed 3DES and AES-256 privacy with MD5 authentication (#705). Both ends must be upgraded: these combinations no longer interoperate with 12.5.8, 13.0.0-beta.3 or earlier.
+* Fixed compatibility members that threw, hung or ignored cancellation.
+* Restored the v12 exception hierarchy and `ToString` output.
+* Added AOT support. Breaking changes from v12 are listed in `incompatibility.md`.
+
+## 13.0.0-beta.3 - Released on 2026-03-20
+
+**NuGet Package**
+
+[![NuGet Version](https://img.shields.io/nuget/vpre/Lextm.SharpSnmpLib)
+](https://www.nuget.org/packages/Lextm.SharpSnmpLib/13.0.0-beta.3)
+
+**Supported Platforms**
+
+* .NET 8 and above.
+
+**Changes Since 13.0.0-beta.2**
+
+* Added back a few missing methods.
+
 ## 13.0.0-beta.2 - Released on 2026-02-28
 
 **NuGet Package**
