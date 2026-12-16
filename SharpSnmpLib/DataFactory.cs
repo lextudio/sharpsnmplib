@@ -44,6 +44,15 @@ namespace Lextm.SharpSnmpLib
         public const int MaxBerDepth = 32;
 
         /// <summary>
+        /// Maximum total nesting depth of BER values (SEQUENCEs and PDUs together) accepted by the decoder.
+        /// Well-formed SNMP messages nest fewer than 10 levels.
+        /// </summary>
+        internal const int MaxNestingDepth = 64;
+
+        [ThreadStatic]
+        private static int _nestingDepth;
+
+        /// <summary>
         /// Creates an <see cref="ISnmpData"/> instance from buffer.
         /// </summary>
         /// <param name="buffer">Buffer</param>
@@ -72,6 +81,12 @@ namespace Lextm.SharpSnmpLib
             }
             
             var length = stream.ReadPayloadLength();
+            if (_nestingDepth >= MaxNestingDepth)
+            {
+                throw new SnmpException(string.Format(CultureInfo.InvariantCulture, "BER nesting depth exceeds {0}", MaxNestingDepth));
+            }
+
+            _nestingDepth++;
             try
             {
                 return (SnmpType)type switch
@@ -112,6 +127,10 @@ namespace Lextm.SharpSnmpLib
                 }
 
                 throw new SnmpException("data construction exception", ex);
+            }
+            finally
+            {
+                _nestingDepth--;
             }
         }
 
