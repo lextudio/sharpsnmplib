@@ -114,6 +114,23 @@ namespace Lextm.SharpSnmpLib.Messaging
 
         private static ISnmpMessage ParseMessage(int first, Stream stream, UserRegistry registry)
         {
+            try
+            {
+                return ParseMessageCore(first, stream, registry);
+            }
+            catch (SnmpException)
+            {
+                throw;
+            }
+            catch (Exception ex) when (!(ex is OutOfMemoryException || ex is AccessViolationException || ex is System.Threading.ThreadAbortException))
+            {
+                // Malformed headers or security parameters must not leak non-SNMP exceptions.
+                throw new SnmpException("malformed SNMP message", ex);
+            }
+        }
+
+        private static ISnmpMessage ParseMessageCore(int first, Stream stream, UserRegistry registry)
+        {
             var array = DataFactory.CreateSnmpData(first, stream);
             if (array.TypeCode != SnmpType.Sequence)
             {
