@@ -26,6 +26,7 @@
  * To change this template use Tools | Options | Coding | Edit Standard Headers.
  */
 using System;
+using System.Runtime.CompilerServices;
 
 namespace Lextm.SharpSnmpLib.Security
 {
@@ -187,7 +188,25 @@ namespace Lextm.SharpSnmpLib.Security
             parameters.AuthenticationParameters = provider.CleanDigest; // clean the hash first.
             var newHash = provider.ComputeHash(version, header, parameters, scopeBytes, privacy, length);
             parameters.AuthenticationParameters = expected; // restore the hash.
-            return newHash == expected;
+            return expected != null && FixedTimeEquals(newHash.GetRaw(), expected.GetRaw());
+        }
+
+        // The time must not depend on where the digests differ, as that helps to guess a digest.
+        [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.NoOptimization)]
+        private static bool FixedTimeEquals(byte[] left, byte[] right)
+        {
+            if (left.Length != right.Length)
+            {
+                return false;
+            }
+
+            var difference = 0;
+            for (var i = 0; i < left.Length; i++)
+            {
+                difference |= left[i] ^ right[i];
+            }
+
+            return difference == 0;
         }
     }
 }

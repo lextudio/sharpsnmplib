@@ -236,7 +236,18 @@ namespace Lextm.SharpSnmpLib.Messaging
 
         private void HandleMessage(byte[] buffer, int count, IPEndPoint remote)
         {
-            foreach (var message in MessageFactory.ParseMessages(buffer, 0, count, Empty))
+            IList<ISnmpMessage> messages;
+            try
+            {
+                messages = MessageFactory.ParseMessages(buffer, 0, count, Empty);
+            }
+            catch (SnmpException)
+            {
+                // Anyone can send packets to this port, so malformed ones must not end the discovery.
+                return;
+            }
+
+            foreach (var message in messages)
             {
                 var code = message.TypeCode();
                 if (code == SnmpType.ReportPdu)
@@ -271,7 +282,8 @@ namespace Lextm.SharpSnmpLib.Messaging
                     continue;
                 }
 
-                AgentFound?.Invoke(this, new AgentFoundEventArgs(remote, response.Variables()[0]));
+                var variables = response.Variables();
+                AgentFound?.Invoke(this, new AgentFoundEventArgs(remote, variables.Count == 0 ? null : variables[0]));
             }
         }
 
@@ -329,24 +341,31 @@ namespace Lextm.SharpSnmpLib.Messaging
                 return;
             }
 
-#if NET6_0_OR_GREATER
-            using var source = new CancellationTokenSource();
-            source.CancelAfter(interval);
             try
             {
-                await ReceiveAsync(udp.Client, source.Token);
-            }
-            catch (OperationCanceledException)
-            {
-                // IMPORTANT: eat the exception.
-            }
+#if NET6_0_OR_GREATER
+                using var source = new CancellationTokenSource();
+                source.CancelAfter(interval);
+                try
+                {
+                    await ReceiveAsync(udp.Client, source.Token);
+                }
+                catch (OperationCanceledException)
+                {
+                    // IMPORTANT: eat the exception.
+                }
 #else
-            await Task.WhenAny(
-                ReceiveAsync(udp),
-                Task.Delay(interval));
+                await Task.WhenAny(
+                    ReceiveAsync(udp),
+                    Task.Delay(interval));
 #endif
-            Interlocked.CompareExchange(ref _active, Inactive, Active);
-            udp.Close();
+            }
+            finally
+            {
+                // Otherwise later discoveries of this object would do nothing.
+                Interlocked.CompareExchange(ref _active, Inactive, Active);
+                udp.Close();
+            }
         }
 #if !NET6_0_OR_GREATER
         private async Task ReceiveAsync(UdpClient client)

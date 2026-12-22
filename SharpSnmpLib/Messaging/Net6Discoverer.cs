@@ -185,10 +185,16 @@ namespace Lextm.SharpSnmpLib.Messaging
                 return;
             }
 
-            await ReceiveAsync(udp.Client, token);
-
-            Interlocked.CompareExchange(ref _active, Inactive, Active);
-            udp.Close();
+            try
+            {
+                await ReceiveAsync(udp.Client, token);
+            }
+            finally
+            {
+                // Otherwise later discoveries of this object would do nothing.
+                Interlocked.CompareExchange(ref _active, Inactive, Active);
+                udp.Close();
+            }
         }
 
         private async Task ReceiveAsync(Socket socket, CancellationToken token)
