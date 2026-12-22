@@ -261,7 +261,8 @@ public static class MessageFactory
         // Process authentication if needed
         if ((msgFlags & Lextm.SharpSnmpLib.Security.MsgFlag.Auth) != 0)
         {
-            bool authenticated = auth.AuthenticateIncomingMsg(v3Message);
+            // The default provider accepts any digest, so it cannot verify a message that claims authentication.
+            bool authenticated = auth is not DefaultAuthenticationProvider && auth.AuthenticateIncomingMsg(v3Message);
             if (!authenticated)
             {
                 authenticationFailed = true;

@@ -133,4 +133,4 @@ Measured with `api-compare/api-parity` (run `dotnet run -c Release` in that fold
 - **Migration guidance**:
   - A response whose user or security level differs from the request is refused with an exception. Reports are still returned at a lower level.
   - When a `UserRegistry` is passed for an authenticated request, it must contain the authentication provider of that user.
-  - `IsInvalid` is `true` for a received message that failed authentication or decryption, names an unknown user, or claims a security level without a user name. v12 returned a `MalformedMessage` for unknown users. Check `Parameters.IsInvalid` and `Header.SecurityLevel` before trusting a trap or inform.
+  - `IsInvalid` is `true` for a received message that failed authentication or decryption, names an unknown user, claims a security level without a user name, or claims authentication for a user that is registered without it. v12 returned a `MalformedMessage` for unknown users. Check `Parameters.IsInvalid` and `Header.SecurityLevel` before trusting a trap or inform.

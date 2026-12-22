@@ -149,6 +149,20 @@ namespace Lextm.SharpSnmpLib.Unit.Security
             }
         }
 
+        [Theory]
+        [InlineData(MsgFlag.Auth, Digest.Zero, true)]
+        [InlineData(MsgFlag.Auth, Digest.None, true)]
+        [InlineData(MsgFlag.NoAuthNoPriv, Digest.None, false)]
+        public void NotificationForUserWithoutAuthentication(MsgFlag flags, Digest digest, bool invalid)
+        {
+            var registry = new UserRegistry().Add(new OctetString(User), new DefaultPrivacyProvider());
+            foreach (var inform in new[] { false, true })
+            {
+                var message = Assert.Single(MessageFactory.ParseMessages(Notification(inform, flags, User, digest), registry));
+                Assert.Equal(invalid, message.Parameters.IsInvalid);
+            }
+        }
+
         [Fact]
         public void DiscoveryMessageIsNotInvalid()
         {
@@ -192,7 +206,7 @@ namespace Lextm.SharpSnmpLib.Unit.Security
         public async Task GetResponseRejectsRegistryWithoutAuthentication()
         {
             var registry = new UserRegistry().Add(new OctetString(User), new DefaultPrivacyProvider());
-            await Assert.ThrowsAnyAsync<SnmpException>(() => Exchange(Get, request => Answer(request, MsgFlag.Auth, User, Digest.Zero), registry));
+            await Assert.ThrowsAsync<SnmpDecodeException>(() => Exchange(Get, request => Answer(request, MsgFlag.Auth, User, Digest.Zero), registry));
         }
 
         [Fact]
