@@ -251,7 +251,14 @@ namespace Lextm.SharpSnmpLib.Messaging
 
             try
             {
-                var result = await udpSocket.ReceiveMessageFromAsync(new ArraySegment<byte>(reply), SocketFlags.None, remote, token);
+                // Datagrams from other endpoints do not answer this request.
+                SocketReceiveMessageFromResult result;
+                do
+                {
+                    result = await udpSocket.ReceiveMessageFromAsync(new ArraySegment<byte>(reply), SocketFlags.None, remote, token);
+                }
+                while (!ResponseValidator.IsExpectedSource(receiver, result.RemoteEndPoint));
+
                 count = result.ReceivedBytes;
             }
             catch (SocketException ex)
@@ -282,6 +289,7 @@ namespace Lextm.SharpSnmpLib.Messaging
                     throw ErrorException.Create(string.Format(CultureInfo.InvariantCulture, "wrong response sequence: expected {0}, received {1}", requestId, responseId), receiver.Address, response);
                 }
 
+                ResponseValidator.Validate(request, response, registry, receiver.Address);
                 return response;
             }
 

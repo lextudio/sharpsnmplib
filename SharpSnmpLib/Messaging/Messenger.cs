@@ -78,6 +78,14 @@ namespace Lextm.SharpSnmpLib.Messaging
         public static bool UseFullRange { get; set; } = true;
 
         /// <summary>
+        /// A flag to accept responses from any endpoint.
+        /// </summary>
+        /// <remarks>Default is <code>false</code>, so that UDP datagrams which do not come from the address and port a request was sent to are ignored.
+        /// Should be set to <code>true</code> when SNMP devices answer from another address or port, or when requests are sent to a subnet broadcast address.
+        /// </remarks>
+        public static bool AcceptAnySource { get; set; }
+
+        /// <summary>
         /// RFC 3412 (6.)
         /// </summary>
         private static readonly NumberGenerator MessageCounter = new(0, int.MaxValue);
@@ -213,6 +221,7 @@ namespace Lextm.SharpSnmpLib.Messaging
             var next = tableV;
             var rowMask = string.Format(CultureInfo.InvariantCulture, "{0}.1.1.", table);
             var subTreeMask = string.Format(CultureInfo.InvariantCulture, "{0}.", table);
+            ObjectIdentifier? previousId = null;
             Tuple<bool, Variable?> data = new(false, next);
             do
             {
@@ -240,6 +249,13 @@ namespace Lextm.SharpSnmpLib.Messaging
                     break;
                 }
 
+                // Agents that return duplicate or backward OIDs can cause endless walks.
+                if (previousId != null && seed.Id <= previousId)
+                {
+                    break;
+                }
+
+                previousId = seed.Id;
                 list.Add(seed);
                 if (seed.Id.ToString().StartsWith(rowMask, StringComparison.Ordinal))
                 {
@@ -344,7 +360,14 @@ namespace Lextm.SharpSnmpLib.Messaging
                     }
                 }
 
-                seed = next[next.Count - 1];
+                // Agents that return duplicate or backward OIDs can cause endless walks.
+                var last = next[next.Count - 1];
+                if (last.Id <= seed.Id)
+                {
+                    break;
+                }
+
+                seed = last;
                 data = await BulkHasNextAsync(version, endpoint, community, contextName, seed, maxRepetitions, privacy, message).ConfigureAwait(false);
                 next = data.Item2;
                 message = data.Item3;
@@ -707,6 +730,7 @@ namespace Lextm.SharpSnmpLib.Messaging
             var next = tableV;
             var rowMask = string.Format(CultureInfo.InvariantCulture, "{0}.1.1.", table);
             var subTreeMask = string.Format(CultureInfo.InvariantCulture, "{0}.", table);
+            ObjectIdentifier? previousId = null;
             do
             {
                 seed = next;
@@ -732,6 +756,13 @@ namespace Lextm.SharpSnmpLib.Messaging
                     break;
                 }
 
+                // Agents that return duplicate or backward OIDs can cause endless walks.
+                if (previousId != null && seed.Id <= previousId)
+                {
+                    break;
+                }
+
+                previousId = seed.Id;
                 list.Add(seed);
                 if (seed.Id.ToString().StartsWith(rowMask, StringComparison.Ordinal))
                 {
@@ -840,7 +871,14 @@ namespace Lextm.SharpSnmpLib.Messaging
                     }
                 }
 
-                seed = next[next.Count - 1];
+                // Agents that return duplicate or backward OIDs can cause endless walks.
+                var last = next[next.Count - 1];
+                if (last.Id <= seed.Id)
+                {
+                    break;
+                }
+
+                seed = last;
             }
 
         end:

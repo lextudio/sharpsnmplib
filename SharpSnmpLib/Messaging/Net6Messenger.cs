@@ -169,6 +169,7 @@ namespace Lextm.SharpSnmpLib.Messaging
             var next = tableV;
             var rowMask = string.Format(CultureInfo.InvariantCulture, "{0}.1.1.", table);
             var subTreeMask = string.Format(CultureInfo.InvariantCulture, "{0}.", table);
+            ObjectIdentifier? previousId = null;
             Tuple<bool, Variable?> data = new(false, next);
             do
             {
@@ -196,6 +197,13 @@ namespace Lextm.SharpSnmpLib.Messaging
                     break;
                 }
 
+                // Agents that return duplicate or backward OIDs can cause endless walks.
+                if (previousId != null && seed.Id <= previousId)
+                {
+                    break;
+                }
+
+                previousId = seed.Id;
                 list.Add(seed);
                 if (seed.Id.ToString().StartsWith(rowMask, StringComparison.Ordinal))
                 {
@@ -298,7 +306,14 @@ namespace Lextm.SharpSnmpLib.Messaging
                     }
                 }
 
-                seed = next[next.Count - 1];
+                // Agents that return duplicate or backward OIDs can cause endless walks.
+                var last = next[next.Count - 1];
+                if (last.Id <= seed.Id)
+                {
+                    break;
+                }
+
+                seed = last;
                 data = await BulkHasNextAsync(version, endpoint, community, contextName, seed, maxRepetitions, privacy, message, token).ConfigureAwait(false);
                 next = data.Item2;
                 message = data.Item3;

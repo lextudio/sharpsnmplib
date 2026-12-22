@@ -19,6 +19,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Net;
@@ -340,10 +341,31 @@ namespace Lextm.SharpSnmpLib.Messaging
             // Whatever you change, try to keep the Send and the Receive close to each other.
             udpSocket.SendTo(bytes, receiver);
             udpSocket.ReceiveTimeout = timeout;
+            var watch = Stopwatch.StartNew();
+            EndPoint remote = new IPEndPoint(udpSocket.AddressFamily == AddressFamily.InterNetworkV6 ? IPAddress.IPv6Any : IPAddress.Any, 0);
             int count;
             try
             {
-                count = udpSocket.Receive(reply, 0, bufSize, SocketFlags.None);
+                // Datagrams from other endpoints do not answer this request, and must not extend its timeout.
+                while (true)
+                {
+                    count = udpSocket.ReceiveFrom(reply, 0, bufSize, SocketFlags.None, ref remote);
+                    if (ResponseValidator.IsExpectedSource(receiver, remote))
+                    {
+                        break;
+                    }
+
+                    if (timeout > 0)
+                    {
+                        var remaining = timeout - watch.ElapsedMilliseconds;
+                        if (remaining <= 0)
+                        {
+                            throw TimeoutException.Create(receiver.Address, timeout);
+                        }
+
+                        udpSocket.ReceiveTimeout = (int)remaining;
+                    }
+                }
             }
             catch (SocketException ex)
             {
@@ -374,6 +396,7 @@ namespace Lextm.SharpSnmpLib.Messaging
                     throw ErrorException.Create(string.Format(CultureInfo.InvariantCulture, "wrong response sequence: expected {0}, received {1}", requestId, responseId), receiver.Address, response);
                 }
 
+                ResponseValidator.Validate(request, response, registry, receiver.Address);
                 return response;
             }
 
@@ -600,7 +623,14 @@ namespace Lextm.SharpSnmpLib.Messaging
 
             try
             {
-                var result = await udpSocket.ReceiveMessageFromAsync(new ArraySegment<byte>(reply), SocketFlags.None, remote);
+                // Datagrams from other endpoints do not answer this request.
+                SocketReceiveMessageFromResult result;
+                do
+                {
+                    result = await udpSocket.ReceiveMessageFromAsync(new ArraySegment<byte>(reply), SocketFlags.None, remote);
+                }
+                while (!ResponseValidator.IsExpectedSource(receiver, result.RemoteEndPoint));
+
                 count = result.ReceivedBytes;
             }
             catch (SocketException ex)
@@ -631,6 +661,7 @@ namespace Lextm.SharpSnmpLib.Messaging
                     throw ErrorException.Create(string.Format(CultureInfo.InvariantCulture, "wrong response sequence: expected {0}, received {1}", requestId, responseId), receiver.Address, response);
                 }
 
+                ResponseValidator.Validate(request, response, registry, receiver.Address);
                 return response;
             }
 

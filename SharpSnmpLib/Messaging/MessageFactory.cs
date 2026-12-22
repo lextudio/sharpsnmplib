@@ -191,7 +191,12 @@ namespace Lextm.SharpSnmpLib.Messaging
                     throw new SnmpException(string.Format(CultureInfo.InvariantCulture, "invalid v3 packets scoped data: {0}", code));
                 }
 
-                if (!privacy.VerifyHash(version, header, parameters, body[3], body.GetLengthBytes()))
+                // Without a real provider nothing verifies the digest, so a message that claims authentication is not valid.
+                // An empty user name is only valid in discovery messages, which claim no security.
+                var level = header.SecurityLevel;
+                var unverifiable = ((level & Levels.Authentication) != 0 && privacy.AuthenticationProvider is DefaultAuthenticationProvider)
+                    || ((level & Levels.Privacy) != 0 && parameters.UserName == OctetString.Empty);
+                if (unverifiable || !privacy.VerifyHash(version, header, parameters, body[3], body.GetLengthBytes()))
                 {
                     parameters.IsInvalid = true;
                 }
