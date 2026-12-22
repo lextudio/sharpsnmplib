@@ -123,6 +123,7 @@ Measured with `api-compare/api-parity` (run `dotnet run -c Release` in that fold
 - **Migration guidance**:
   - A response with another version, community name or PDU type is refused with an exception.
   - UDP datagrams from an address or port other than the target are ignored, so a device that answers from another one now times out. For such a device, pass `new BasicUdpTransport(endpoint) { AcceptAnySource = true }` to the `Messenger` overloads that take a transport.
+  - `Discoverer` ignores packets that do not answer its probe, and `Discovery` refuses a report with another message ID.
   - Walks end when an agent returns OIDs that do not increase.
   - A v3 request is sent again only once after a `notInTimeWindow` report.
 

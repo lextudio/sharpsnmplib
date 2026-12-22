@@ -36,8 +36,8 @@ namespace Lextm.SharpSnmpLib.Transport;
 /// </para>
 /// <para>
 /// For UDP, the implementation runs multiple concurrent receive loops on a
-/// single bound socket. For TCP, it accepts connections and parses
-/// length-prefixed frames (RFC 3430).
+/// single bound socket. For TCP, it accepts connections and splits
+/// the stream into BER encoded messages (RFC 3430).
 /// </para>
 /// </remarks>
 public interface ITransportListener : IAsyncDisposable

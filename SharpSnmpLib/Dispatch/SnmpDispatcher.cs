@@ -536,6 +536,10 @@ namespace Lextm.SharpSnmpLib.Messaging
                 {
                     var reader = new AsnReader(incomingData, AsnEncodingRules.BER);
                     var v3Response = SnmpV3Message.ReadFrom(reader);
+                    if (outgoingMessage is SnmpV3Message request && v3Response.Header.MsgId != request.Header.MsgId)
+                    {
+                        throw new SnmpException($"wrong response sequence: expected {request.Header.MsgId}, received {v3Response.Header.MsgId}");
+                    }
 
                     _logger?.LogDebug("Engine discovery response processed successfully: EngineID={EngineIdLength} bytes, Boots={EngineBoots}, Time={EngineTime}",
                         v3Response.SecurityParameters.EngineId.Length,

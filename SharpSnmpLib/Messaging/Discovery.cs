@@ -121,12 +121,11 @@ public sealed class Discovery
 
         try
         {
-            return GetResponseAsync(receiver, transport)
-                .WaitAsync(TimeSpan.FromMilliseconds(timeout))
-                .GetAwaiter()
-                .GetResult();
+            // Cancel the receive operation, so that it does not outlive this call and take a later response.
+            using var source = new CancellationTokenSource(timeout);
+            return GetResponseAsync(receiver, transport, source.Token).GetAwaiter().GetResult();
         }
-        catch (System.TimeoutException ex)
+        catch (OperationCanceledException ex)
         {
             throw new TimeoutException($"Discovery timed out after {timeout} milliseconds.", ex);
         }
@@ -147,7 +146,8 @@ public sealed class Discovery
     public async Task<ReportMessage> GetResponseAsync(IPEndPoint receiver, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        return await GetResponseAsync(receiver).WaitAsync(token).ConfigureAwait(false);
+        using var transport = new BasicUdpTransport(receiver);
+        return await GetResponseAsync(receiver, transport, token).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -156,7 +156,12 @@ public sealed class Discovery
     /// <param name="receiver">The receiver endpoint.</param>
     /// <param name="transport">The transport to use for send/receive.</param>
     /// <returns>A parsed report message.</returns>
-    public async Task<ReportMessage> GetResponseAsync(IPEndPoint receiver, ISnmpTransport transport)
+    public Task<ReportMessage> GetResponseAsync(IPEndPoint receiver, ISnmpTransport transport)
+    {
+        return GetResponseAsync(receiver, transport, CancellationToken.None);
+    }
+
+    private async Task<ReportMessage> GetResponseAsync(IPEndPoint receiver, ISnmpTransport transport, CancellationToken token)
     {
         if (receiver == null)
         {
@@ -169,11 +174,15 @@ public sealed class Discovery
         }
 
         var outbound = ToBytes();
-        await transport.SendAsync(outbound, receiver).ConfigureAwait(false);
+        await transport.SendAsync(outbound, receiver, token).ConfigureAwait(false);
 
-        var incoming = await transport.ReceiveAsync(receiver, CancellationToken.None).ConfigureAwait(false);
+        var incoming = await transport.ReceiveAsync(receiver, token).ConfigureAwait(false);
         var reader = new AsnReader(incoming, AsnEncodingRules.BER);
         var response = SnmpV3Message.ReadFrom(reader);
+        if (response.Header.MsgId != _messageId)
+        {
+            throw new SnmpException($"wrong response sequence: expected {_messageId}, received {response.Header.MsgId}");
+        }
 
         return new ReportMessage(response);
     }

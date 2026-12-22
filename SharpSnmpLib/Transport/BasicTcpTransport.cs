@@ -17,18 +17,17 @@
 // OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 // DEALINGS IN THE SOFTWARE.
 
-using System.Buffers.Binary;
 using System.Net;
 using System.Net.Sockets;
 
 namespace Lextm.SharpSnmpLib.Messaging;
 
 /// <summary>
-/// SNMP-over-TCP client transport implementing RFC 3430 length-prefix framing.
+/// SNMP-over-TCP client transport as defined in RFC 3430.
 /// </summary>
 /// <remarks>
 /// <para>
-/// Each SNMP message is preceded by a 4-byte big-endian length prefix per RFC 3430 §2.
+/// Messages follow each other on the connection without extra framing, because their BER encoding already has the length.
 /// The connection is established lazily on the first <see cref="SendAsync"/> call and
 /// reused for subsequent operations.
 /// </para>
@@ -64,7 +63,7 @@ public class BasicTcpTransport : ISnmpTransport
     public IPEndPoint TargetEndPoint => _target;
 
     /// <summary>
-    /// Sends an SNMP message with RFC 3430 length-prefix framing.
+    /// Sends an SNMP message.
     /// Establishes the TCP connection on first call.
     /// </summary>
     public async ValueTask<int> SendAsync(
@@ -76,19 +75,22 @@ public class BasicTcpTransport : ISnmpTransport
 
         await EnsureConnectedAsync(cancellationToken).ConfigureAwait(false);
 
-        // RFC 3430: 4-byte big-endian length prefix
-        var lengthPrefix = new byte[4];
-        BinaryPrimitives.WriteInt32BigEndian(lengthPrefix, message.Length);
-
-        await _stream!.WriteAsync(lengthPrefix, cancellationToken).ConfigureAwait(false);
-        await _stream.WriteAsync(message, cancellationToken).ConfigureAwait(false);
-        await _stream.FlushAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await _stream!.WriteAsync(message, cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            // Part of the message may be sent, so the connection cannot be used for another one.
+            Close();
+            throw;
+        }
 
         return message.Length;
     }
 
     /// <summary>
-    /// Receives an SNMP response with RFC 3430 length-prefix framing.
+    /// Receives an SNMP response. The connection is closed when this fails or is canceled.
     /// </summary>
     public async ValueTask<ReadOnlyMemory<byte>> ReceiveAsync(
         IPEndPoint targetEndPoint,
@@ -101,23 +103,50 @@ public class BasicTcpTransport : ISnmpTransport
             throw new InvalidOperationException("Not connected. Call SendAsync first.");
         }
 
-        // Read 4-byte length prefix
-        var lengthBuf = new byte[4];
-        await _stream.ReadExactlyAsync(lengthBuf, cancellationToken).ConfigureAwait(false);
-        int messageLength = BinaryPrimitives.ReadInt32BigEndian(lengthBuf);
-
-        if (messageLength <= 0 || messageLength > MaxMessageSize)
+        try
         {
-            throw new InvalidOperationException(
-                $"Invalid SNMP-over-TCP frame length: {messageLength}. " +
-                $"Expected 1..{MaxMessageSize}. The remote endpoint may not support RFC 3430.");
+            return await ReadMessageAsync(_stream, cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            // The rest of the message, or a late response, would be taken for the next response.
+            Close();
+            throw;
+        }
+    }
+
+    private static async Task<byte[]> ReadMessageAsync(NetworkStream stream, CancellationToken cancellationToken)
+    {
+        // A BER sequence: tag, length (one byte below 0x80, otherwise the number of length bytes that follow), content.
+        var header = new byte[6];
+        await stream.ReadExactlyAsync(header.AsMemory(0, 2), cancellationToken).ConfigureAwait(false);
+        var headerLength = 2;
+        long contentLength = header[1];
+        if (header[0] == 0x30 && header[1] > 0x80 && header[1] <= 0x84)
+        {
+            var lengthBytes = header[1] & 0x7F;
+            await stream.ReadExactlyAsync(header.AsMemory(2, lengthBytes), cancellationToken).ConfigureAwait(false);
+            headerLength += lengthBytes;
+            contentLength = 0;
+            foreach (var value in header.AsSpan(2, lengthBytes))
+            {
+                contentLength = (contentLength << 8) | value;
+            }
+        }
+        else if (header[0] != 0x30 || header[1] >= 0x80)
+        {
+            throw new InvalidOperationException("The remote endpoint did not send an SNMP message.");
         }
 
-        // Read the complete SNMP message
-        var messageBuf = new byte[messageLength];
-        await _stream.ReadExactlyAsync(messageBuf, cancellationToken).ConfigureAwait(false);
+        if (headerLength + contentLength > MaxMessageSize)
+        {
+            throw new InvalidOperationException($"The SNMP message is too long: {headerLength + contentLength}. Maximum: {MaxMessageSize}.");
+        }
 
-        return messageBuf.AsMemory();
+        var message = new byte[headerLength + (int)contentLength];
+        header.AsSpan(0, headerLength).CopyTo(message);
+        await stream.ReadExactlyAsync(message.AsMemory(headerLength), cancellationToken).ConfigureAwait(false);
+        return message;
     }
 
     /// <summary>

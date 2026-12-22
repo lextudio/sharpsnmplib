@@ -123,7 +123,14 @@ public sealed class Discoverer
     /// </summary>
     public void Discover(VersionCode version, IPEndPoint broadcastAddress, OctetString community, CancellationToken token)
     {
-        DiscoverAsync(version, broadcastAddress, community, token).GetAwaiter().GetResult();
+        try
+        {
+            DiscoverAsync(version, broadcastAddress, community, token).GetAwaiter().GetResult();
+        }
+        catch (OperationCanceledException)
+        {
+            // Cancellation is the normal end of a discovery.
+        }
     }
 
     /// <summary>
@@ -133,12 +140,14 @@ public sealed class Discoverer
     {
         try
         {
-            await DiscoverAsync(version, broadcastAddress, community, Timeout.Infinite, OctetString.Empty).WaitAsync(token).ConfigureAwait(false);
+            await DiscoverCoreAsync(version, broadcastAddress, community, OctetString.Empty, token).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             ExceptionRaised?.Invoke(this, new ExceptionRaisedEventArgs(ex));
         }
+
+        token.ThrowIfCancellationRequested();
     }
 
     /// <summary>
@@ -213,6 +222,18 @@ public sealed class Discoverer
             throw new ArgumentOutOfRangeException(nameof(timeout));
         }
 
+        using var source = new CancellationTokenSource(timeout);
+        await DiscoverCoreAsync(version, broadcastAddress, community, contextName, source.Token).ConfigureAwait(false);
+    }
+
+    // Returns normally when the token is canceled.
+    private async Task DiscoverCoreAsync(VersionCode version, IPEndPoint broadcastAddress, OctetString? community, OctetString contextName, CancellationToken token)
+    {
+        if (broadcastAddress == null)
+        {
+            throw new ArgumentNullException(nameof(broadcastAddress));
+        }
+
         var addressFamily = broadcastAddress.AddressFamily;
         var any = addressFamily == AddressFamily.InterNetworkV6
             ? IPAddress.IPv6Any
@@ -226,15 +247,14 @@ public sealed class Discoverer
 
         socket.Bind(new IPEndPoint(any, 0));
 
-        var probe = CreateProbe(version, community, contextName);
+        var (id, probe) = CreateProbe(version, community, contextName);
         await socket.SendToAsync(probe.AsMemory(), SocketFlags.None, broadcastAddress).ConfigureAwait(false);
 
-        using var cts = new CancellationTokenSource(timeout);
         var senderAddress = new SocketAddress(addressFamily);
         var buffer = ArrayPool<byte>.Shared.Rent(65535);
         try
         {
-            while (!cts.IsCancellationRequested)
+            while (!token.IsCancellationRequested)
             {
                 int bytesReceived;
                 try
@@ -243,7 +263,7 @@ public sealed class Discoverer
                         buffer.AsMemory(),
                         SocketFlags.None,
                         senderAddress,
-                        cts.Token).ConfigureAwait(false);
+                        token).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException)
                 {
@@ -258,8 +278,10 @@ public sealed class Discoverer
                     addressFamily == AddressFamily.InterNetworkV6 ? IPAddress.IPv6Any : IPAddress.Any,
                     0).Create(senderAddress);
 
-                var variable = TryExtractVariable(buffer.AsSpan(0, bytesReceived));
-                AgentFound?.Invoke(this, new AgentFoundEventArgs(remoteEndPoint, variable));
+                if (TryParseResponse(buffer.AsSpan(0, bytesReceived), version, id, out var variable))
+                {
+                    AgentFound?.Invoke(this, new AgentFoundEventArgs(remoteEndPoint, variable));
+                }
             }
         }
         finally
@@ -298,7 +320,7 @@ public sealed class Discoverer
             throw new ArgumentOutOfRangeException(nameof(timeout));
         }
 
-        var probe = CreateProbe(version, community, contextName);
+        var (id, probe) = CreateProbe(version, community, contextName);
         using var cts = new CancellationTokenSource(timeout);
 
         await transport.SendAsync(probe.AsMemory(), endpoint, cts.Token).ConfigureAwait(false);
@@ -308,7 +330,11 @@ public sealed class Discoverer
             try
             {
                 var incoming = await transport.ReceiveAsync(endpoint, cts.Token).ConfigureAwait(false);
-                var variable = TryExtractVariable(incoming.Span);
+                if (!TryParseResponse(incoming.Span, version, id, out var variable))
+                {
+                    continue;
+                }
+
                 AgentFound?.Invoke(this, new AgentFoundEventArgs(endpoint, variable));
 
                 // TCP discovery is request/response; a single parsed response is enough.
@@ -324,11 +350,13 @@ public sealed class Discoverer
         }
     }
 
-    private static byte[] CreateProbe(VersionCode version, OctetString? community, OctetString contextName)
+    // The ID is the message ID for v3, and the request ID for other versions.
+    private static (int Id, byte[] Bytes) CreateProbe(VersionCode version, OctetString? community, OctetString contextName)
     {
         if (version == VersionCode.V3)
         {
-            return Messenger.GetNextDiscovery(SnmpType.GetRequestPdu, contextName).ToBytes();
+            var messageId = Messenger.NextMessageId;
+            return (messageId, new Discovery(messageId, Messenger.NextRequestId, Messenger.MaxMessageSize, SnmpType.GetRequestPdu, contextName).ToBytes());
         }
 
         var pdu = new GetRequestPdu
@@ -352,57 +380,43 @@ public sealed class Discoverer
             _ => throw new NotSupportedException($"Unsupported discovery version: {version}")
         };
 
-        return message.Encode();
+        return (pdu.RequestId, message.Encode());
     }
 
-    private static AgentVariable? TryExtractVariable(ReadOnlySpan<byte> packet)
+    // Anyone can send packets to the discovery port, so ignore those that do not answer the probe.
+    private static bool TryParseResponse(ReadOnlySpan<byte> packet, VersionCode version, int id, out AgentVariable? variable)
     {
-        if (packet.Length == 0)
-        {
-            return null;
-        }
-
-        // AsnReader requires byte[], so copy from the span.
-        var bytes = packet.ToArray();
+        variable = null;
         try
         {
-            var reader = new AsnReader(bytes, AsnEncodingRules.BER);
-            var seq = reader.ReadSequence();
-            if (!seq.TryReadInt32(out var versionRaw))
+            // AsnReader requires byte[], so copy from the span.
+            var reader = new AsnReader(packet.ToArray(), AsnEncodingRules.BER);
+            Pdu? pdu;
+            if (version == VersionCode.V3)
             {
-                return null;
+                var message = SnmpV3Message.ReadFrom(reader);
+                if (message.Header.MsgId != id || message.Scope?.Pdu is not (ReportPdu or ResponsePdu))
+                {
+                    return false;
+                }
+
+                pdu = message.Scope.Pdu;
+            }
+            else
+            {
+                pdu = (version == VersionCode.V1 ? SnmpV1Message.ReadFrom(reader).Scope : SnmpV2Message.ReadFrom(reader).Scope) as Pdu;
+                if (pdu is not ResponsePdu || pdu.RequestId != id)
+                {
+                    return false;
+                }
             }
 
-            var version = (VersionCode)versionRaw;
-            switch (version)
-            {
-                case VersionCode.V1:
-                    {
-                        var msg = SnmpV1Message.ReadFrom(new AsnReader(bytes, AsnEncodingRules.BER));
-                        return Convert(msg.Scope?.VariableBindings?.FirstOrDefault());
-                    }
-                case VersionCode.V2:
-                    {
-                        var msg = SnmpV2Message.ReadFrom(new AsnReader(bytes, AsnEncodingRules.BER));
-                        return Convert(msg.Scope?.VariableBindings?.FirstOrDefault());
-                    }
-                case VersionCode.V3:
-                    {
-                        var msg = SnmpV3Message.ReadFrom(new AsnReader(bytes, AsnEncodingRules.BER));
-                        if (msg.Header.MsgFlags.HasFlag(MsgFlag.Priv))
-                        {
-                            return null;
-                        }
-
-                        return Convert(msg.Scope?.VariableBindings?.FirstOrDefault());
-                    }
-                default:
-                    return null;
-            }
+            variable = Convert(pdu.VariableBindings?.FirstOrDefault());
+            return true;
         }
-        catch
+        catch (Exception)
         {
-            return null;
+            return false;
         }
     }
 
