@@ -140,10 +140,15 @@ namespace Lextm.SharpSnmpLib.Security
         /// <inheritdoc/>
         public bool AuthenticateIncomingMsg(SnmpV3Message message)
         {
-            using var hmac = CreateHmac(message.SecurityParameters.EngineId);
-
             // Get a reference to the auth params to avoid unnecessary copying
             var authParams = message.SecurityParameters.AuthParams.Span;
+            if (authParams.Length != TruncatedDigestSize)
+            {
+                // RFC 3414 section 6.3.2 and 7.3.2: a digest of any other length is an authentication failure.
+                return false;
+            }
+
+            using var hmac = CreateHmac(message.SecurityParameters.EngineId);
 
             // Use stackalloc for messageDigest to avoid heap allocation
             Span<byte> messageDigest = stackalloc byte[TruncatedDigestSize];
@@ -157,8 +162,7 @@ namespace Lextm.SharpSnmpLib.Security
             Span<byte> digest = stackalloc byte[DigestSize];
             if (hmac.TryComputeHash(wholeMsg.Span, digest, out _))
             {
-                // Use SequenceEqual on spans for efficient memory comparison
-                return digest[..TruncatedDigestSize].SequenceEqual(messageDigest);
+                return CryptographicOperations.FixedTimeEquals(digest[..TruncatedDigestSize], messageDigest);
             }
 
             return false;

@@ -142,7 +142,8 @@ public sealed class SecurityParameters
             var result = new SecurityParameters(v3.SecurityParameters);
             if (Messaging.MessageFactory.TryGetV3SecurityState(message, out var state))
             {
-                result.IsInvalid = state.AuthenticationFailed;
+                // Unknown users and failed decryption also mean that the sender was not verified.
+                result.IsInvalid = state.HasFailures;
             }
 
             return result;

@@ -201,7 +201,12 @@ public static class SnmpMessageExtension
         var registry = new UserRegistry();
         if (request.ProtocolVersion == VersionCode.V3)
         {
-            var privacy = request is ILegacyV3Request v3Req ? v3Req.Privacy : new DefaultPrivacyProvider();
+            var privacy = request switch
+            {
+                ILegacyV3Request v3Req => v3Req.Privacy,
+                InformRequestMessage { Privacy: { } informPrivacy } => informPrivacy,
+                _ => new DefaultPrivacyProvider()
+            };
             registry.Add(request.Parameters.UserName, privacy);
         }
 
@@ -255,6 +260,32 @@ public static class SnmpMessageExtension
         var responseId = response.MessageId();
         if (responseId != requestId)
             throw new SnmpException($"wrong response sequence: expected {requestId}, received {responseId}");
+
+        if (request.ProtocolVersion == VersionCode.V3)
+        {
+            if (response.ProtocolVersion != VersionCode.V3)
+                throw new SnmpException($"wrong response version: expected {request.ProtocolVersion}, received {response.ProtocolVersion}");
+
+            // The default provider accepts any digest, so an authenticated exchange needs the real one to be registered.
+            if (responseCode != SnmpType.ReportPdu
+                && (request.Header.SecurityLevel & Levels.Authentication) != 0
+                && registry.Find(request.Parameters.UserName)?.AuthenticationProvider is null or DefaultAuthenticationProvider)
+            {
+                throw new SnmpException("the response cannot be authenticated because the registry has no authentication provider for the user");
+            }
+
+            // RFC 3412 section 7.2.12: a response must use the user and security level of its request.
+            // Only reports may arrive with a lower level.
+            if (responseCode != SnmpType.ReportPdu
+                && !V3ResponseSecurity.Matches(
+                    request.Parameters.UserName,
+                    request.Header.SecurityLevel,
+                    response.Parameters.UserName,
+                    response.Header.SecurityLevel))
+            {
+                throw new SnmpException("response does not match the user or security level of the request");
+            }
+        }
 
         return response;
     }

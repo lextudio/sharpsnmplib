@@ -115,3 +115,12 @@ Measured with `api-compare/api-parity` (run `dotnet run -c Release` in that fold
 - **Root cause**: nested sequences are kept in encoded form by the parser.
 - **Affected types**: `DataFactory`, `Sequence`, `VarBindList`.
 - **Migration guidance**: do not rely on a parsed nested sequence being a `Sequence` instance. A variable binding whose value is a sequence still throws `NotImplementedException`.
+
+## [Behavior] Stricter SNMPv3 security checks
+
+- **Root cause**: RFC 3412 section 7.2.12 requires a response to use the user and security level of its request, and RFC 3414 requires unauthenticated messages to be discarded.
+- **Affected types**: `SnmpMessageExtension.GetResponse()`/`GetResponseAsync()`, `Messenger` v3 methods, `SecurityParameters.IsInvalid`.
+- **Migration guidance**:
+  - A response whose user or security level differs from the request is refused with an exception. Reports are still returned at a lower level.
+  - When a `UserRegistry` is passed for an authenticated request, it must contain the authentication provider of that user.
+  - `IsInvalid` is `true` for a received message that failed authentication or decryption, names an unknown user, or claims a security level without a user name. v12 returned a `MalformedMessage` for unknown users. Check `Parameters.IsInvalid` and `Header.SecurityLevel` before trusting a trap or inform.

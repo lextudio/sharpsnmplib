@@ -175,18 +175,19 @@ public static class MessageFactory
                         v3Message.RawBytes = messageData.ToArray();
 
                         // For V3, handle security operations if message has security flags
+                        // The state is attached to the inner message, because the trap and inform wrappers below
+                        // read their security parameters from it.
                         var securityState = ProcessV3Security(v3Message, registry, throwOnV3SecurityError);
+                        if (securityState.HasFailures)
+                        {
+                            SetV3SecurityState(v3Message, securityState);
+                        }
 
                         message = v3Message.Scope?.Pdu is TrapV2Pdu
                             ? new TrapV2Message(v3Message)
                             : v3Message.Scope?.Pdu is InformRequestPdu
                                 ? new InformRequestMessage(v3Message)
                             : v3Message;
-                        if (securityState.HasFailures)
-                        {
-                            SetV3SecurityState(message, securityState);
-                        }
-
                         break;
 
                     default:
@@ -224,9 +225,19 @@ public static class MessageFactory
         // Only process security if the message contains security flags
         var msgFlags = v3Message.Header.MsgFlags;
 
-        // Skip security processing for discovery messages (which have empty security name)
+        // Discovery messages have an empty security name and carry no security flags. An empty name cannot be
+        // authenticated, so a message that claims any security level with it must not be reported as valid.
         if (string.IsNullOrEmpty(v3Message.SecurityParameters.SecurityName))
         {
+            if ((msgFlags & (Lextm.SharpSnmpLib.Security.MsgFlag.Auth | Lextm.SharpSnmpLib.Security.MsgFlag.Priv)) != 0)
+            {
+                authenticationFailed = true;
+                if (throwOnV3SecurityError)
+                {
+                    throw new SnmpDecodeException("Authentication failed for incoming message");
+                }
+            }
+
             return new V3SecurityState(authenticationFailed, decryptionFailed, unknownUser);
         }
 
