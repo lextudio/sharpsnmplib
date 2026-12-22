@@ -45,10 +45,10 @@ namespace Lextm.SharpSnmpLib
             using (_ = writer.PushSequence(tag: PduType))
             {
                 Enterprise.WriteTo(writer);
-                writer.WriteOctetString(AgentAddress!.GetAddressBytes());
+                writer.WriteOctetString(AgentAddress!.GetAddressBytes(), AsnTypes.IpAddress);
                 writer.WriteInteger(GenericTrap);
                 writer.WriteInteger(SpecificTrap);
-                writer.WriteInteger(TimeStamp);
+                writer.WriteInteger(TimeStamp, AsnTypes.TimeTicks);
                 if (VariableBindings != null)
                 {
                     VariableBindings.WriteTo(writer);
@@ -64,10 +64,12 @@ namespace Lextm.SharpSnmpLib
             var pduReader = reader.ReadSequence(SnmpAsnTags.TrapMsg);
 
             var enterprise = ObjectIdentifier.ReadFrom(pduReader);
-            var agentAddress = new IPAddress(pduReader.ReadOctetString());
+            var agentAddress = new IPAddress(pduReader.ReadOctetString(AsnTypes.IpAddress));
             pduReader.TryReadInt32(out var genericTrap);
             pduReader.TryReadInt32(out var specificTrap);
-            var timeStamp = (uint)pduReader.ReadInteger();
+
+            // Some agents leave out the leading zero of large values, which makes them look negative.
+            var timeStamp = (uint)(pduReader.ReadInteger(AsnTypes.TimeTicks) & uint.MaxValue);
             var variableBindings = VarBindList.ReadFrom(pduReader);
 
             return new TrapPdu

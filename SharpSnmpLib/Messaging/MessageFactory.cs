@@ -274,6 +274,17 @@ public static class MessageFactory
                 return new V3SecurityState(authenticationFailed, decryptionFailed, unknownUser);
             }
         }
+        else if ((msgFlags & Lextm.SharpSnmpLib.Security.MsgFlag.Priv) != 0)
+        {
+            // RFC 3412 section 7.2 does not allow privacy without authentication.
+            authenticationFailed = true;
+            if (throwOnV3SecurityError)
+            {
+                throw new SnmpDecodeException("Authentication failed for incoming message");
+            }
+
+            return new V3SecurityState(authenticationFailed, decryptionFailed, unknownUser);
+        }
 
         // Process privacy (decryption) if needed
         if ((msgFlags & Lextm.SharpSnmpLib.Security.MsgFlag.Priv) != 0)
@@ -285,6 +296,22 @@ public static class MessageFactory
             catch when (!throwOnV3SecurityError)
             {
                 decryptionFailed = true;
+            }
+        }
+
+        // The sender of a trap is authoritative for its clock. For informs the receiver is, so the application must check those.
+        if (registry.CheckTimeWindow
+            && (msgFlags & Lextm.SharpSnmpLib.Security.MsgFlag.Auth) != 0
+            && v3Message.Scope?.Pdu is TrapV2Pdu
+            && !registry.TimeWindow.Accept(
+                v3Message.SecurityParameters.EngineId.ToArray(),
+                v3Message.SecurityParameters.EngineBoots,
+                v3Message.SecurityParameters.EngineTime))
+        {
+            authenticationFailed = true;
+            if (throwOnV3SecurityError)
+            {
+                throw new SnmpDecodeException("Incoming message is outside the time window");
             }
         }
 

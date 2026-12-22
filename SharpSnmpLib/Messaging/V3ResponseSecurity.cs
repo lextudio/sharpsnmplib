@@ -13,4 +13,13 @@ internal static class V3ResponseSecurity
     {
         return requestUser == responseUser && (requestLevel & Mask) == (responseLevel & Mask);
     }
+
+    /// <summary>
+    /// Checks that a response comes from the engine its request was sent to. Keys are localized per engine, so without
+    /// this check the key of one engine is enough to answer for all others with the same passphrase.
+    /// </summary>
+    internal static bool MatchesEngine(ReadOnlySpan<byte> requestEngine, ReadOnlySpan<byte> responseEngine)
+    {
+        return requestEngine.IsEmpty || requestEngine.SequenceEqual(responseEngine);
+    }
 }

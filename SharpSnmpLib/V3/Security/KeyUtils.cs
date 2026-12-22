@@ -40,6 +40,17 @@ namespace Lextm.SharpSnmpLib.Security
             IncrementalHash hash,
             Span<byte> destination)
         {
+            // store the intermediate hash in 'destination'
+            // to avoid allocating another buffer
+            ExpandPassphrase(passphrase, hash, destination);
+            LocalizeKey(destination, engineId, hash, destination);
+        }
+
+        /// <summary>
+        /// Converts a passphrase to the master key Ku. This is the expensive step, and it does not depend on the engine ID.
+        /// </summary>
+        internal static void ExpandPassphrase(in ReadOnlySpan<byte> passphrase, IncrementalHash hash, Span<byte> destination)
+        {
             if (passphrase.Length < UsmMinPassPhraseLen)
             {
                 throw new ArgumentException($"{nameof(passphrase)} must have length >= 8");
@@ -62,17 +73,19 @@ namespace Lextm.SharpSnmpLib.Security
                 count += UsmHashBlockSizeInBytes;
             }
 
-            var digest = destination;
+            hash.GetHashAndReset(destination);
+        }
 
-            // store the intermediate hash in 'destination'
-            // to avoid allocating another buffer
-            hash.GetHashAndReset(digest);
-
-            hash.AppendData(digest);
+        /// <summary>
+        /// Localizes the master key Ku with an engine ID.
+        /// </summary>
+        internal static void LocalizeKey(in ReadOnlySpan<byte> masterKey, in ReadOnlySpan<byte> engineId, IncrementalHash hash, Span<byte> destination)
+        {
+            hash.AppendData(masterKey);
             hash.AppendData(engineId);
-            hash.AppendData(digest);
+            hash.AppendData(masterKey);
 
-            hash.GetHashAndReset(digest);
+            hash.GetHashAndReset(destination);
         }
     }
 }

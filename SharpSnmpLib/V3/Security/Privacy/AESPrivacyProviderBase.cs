@@ -42,9 +42,7 @@ namespace Lextm.SharpSnmpLib.Security
         {
             var _paddingBuffer = ArrayPool<byte>.Shared.Rent(65507);
 
-            // Allocate memory for the key and engine data
-            // keyLength bytes for the key, plus 8 bytes for engine data
-            var _bufferBackArray = ArrayPool<byte>.Shared.Rent(_keyLength + 8);
+            var _bufferBackArray = ArrayPool<byte>.Shared.Rent(_keyLength);
             try
             {
                 Span<byte> privKey = stackalloc byte[AuthenticationProvider.DigestSize];
@@ -56,9 +54,6 @@ namespace Lextm.SharpSnmpLib.Security
                 EngineTime = parameters.EngineTime;
 
                 var _privacyKey = (Memory<byte>)_bufferBackArray[.._keyLength];
-
-                EngineBootsMemory = (Memory<byte>)_bufferBackArray[_keyLength..(_keyLength + 4)];
-                EngineTimeMemory = (Memory<byte>)_bufferBackArray[(_keyLength + 4)..(_keyLength + 8)];
 
                 // Cache engineBoots and engineTime because a change
                 // in these values equates to a 'reboot' or similar of the
@@ -77,10 +72,11 @@ namespace Lextm.SharpSnmpLib.Security
                 Span<byte> iv = stackalloc byte[16];
 
                 // First 4 octets (Most Significant Byte first)
-                EngineBootsMemory.Span.CopyTo(iv[..4]);
+                // Do not use the shared fields, because one provider can be used by several threads.
+                BinaryHelpers.CopyBytesMostSignificantFirst(parameters.EngineBoots, iv[..4]);
 
                 // Next 4 octets (Most Significant Byte first)
-                EngineTimeMemory.Span.CopyTo(iv[4..8]);
+                BinaryHelpers.CopyBytesMostSignificantFirst(parameters.EngineTime, iv[4..8]);
 
                 BinaryHelpers.CopyBytesMostSignificantFirst(
                     saltValue, iv[8..]);
@@ -111,9 +107,7 @@ namespace Lextm.SharpSnmpLib.Security
         {
             var _paddingBuffer = ArrayPool<byte>.Shared.Rent(65507);
 
-            // Allocate memory for the key and engine data
-            // keyLength bytes for the key, plus 8 bytes for engine data
-            var _bufferBackArray = ArrayPool<byte>.Shared.Rent(_keyLength + 8);
+            var _bufferBackArray = ArrayPool<byte>.Shared.Rent(_keyLength);
 
             try
             {
@@ -126,9 +120,6 @@ namespace Lextm.SharpSnmpLib.Security
                 EngineTime = parameters.EngineTime;
 
                 var _privacyKey = (Memory<byte>)_bufferBackArray[.._keyLength];
-
-                EngineBootsMemory = (Memory<byte>)_bufferBackArray[_keyLength..(_keyLength + 4)];
-                EngineTimeMemory = (Memory<byte>)_bufferBackArray[(_keyLength + 4)..(_keyLength + 8)];
 
                 // Cache engineBoots and engineTime because a change
                 // in these values equates to a 'reboot' or similar of the
@@ -147,10 +138,11 @@ namespace Lextm.SharpSnmpLib.Security
                 Span<byte> iv = stackalloc byte[16];
 
                 // First 4 octets (Most Significant Byte first)
-                EngineBootsMemory.Span.CopyTo(iv[..4]);
+                // Do not use the shared fields, because one provider can be used by several threads.
+                BinaryHelpers.CopyBytesMostSignificantFirst(parameters.EngineBoots, iv[..4]);
 
                 // Next 4 octets (Most Significant Byte first)
-                EngineTimeMemory.Span.CopyTo(iv[4..8]);
+                BinaryHelpers.CopyBytesMostSignificantFirst(parameters.EngineTime, iv[4..8]);
 
                 // Last 8 octets (Most Significant Byte first)
                 salt.CopyTo(iv[8..16]);

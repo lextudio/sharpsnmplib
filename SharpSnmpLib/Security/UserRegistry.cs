@@ -60,6 +60,19 @@ public sealed class UserRegistry
     public int Count => _users.Count;
 
     /// <summary>
+    /// Gets or sets a value indicating whether received SNMPv3 traps are checked against the time window of RFC 3414.
+    /// </summary>
+    /// <remarks>
+    /// Default is <c>false</c>. When <c>true</c>, an authenticated trap that is more than 150 seconds older than the latest one
+    /// from the same engine is reported through <see cref="SecurityParameters.IsInvalid"/>, which stops most replays. Use one registry for
+    /// all messages, because it remembers the clocks of the engines. Traps of devices that do not increase their engine boots
+    /// value when they restart are reported as invalid too. Informs are not checked.
+    /// </remarks>
+    public bool CheckTimeWindow { get; set; }
+
+    internal EngineTimeWindow TimeWindow { get; } = new();
+
+    /// <summary>
     /// Adds the specified user name.
     /// </summary>
     /// <param name="userName">Name of the user.</param>

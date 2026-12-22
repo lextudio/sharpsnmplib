@@ -295,6 +295,12 @@ public static class SnmpMessageExtension
             {
                 throw new SnmpException("response does not match the user or security level of the request");
             }
+
+            if (responseCode != SnmpType.ReportPdu
+                && !V3ResponseSecurity.MatchesEngine(request.Parameters.EngineId.GetRaw(), response.Parameters.EngineId.GetRaw()))
+            {
+                throw new SnmpException("response does not match the engine ID of the request");
+            }
         }
 
         return response;

@@ -101,11 +101,12 @@ namespace Lextm.SharpSnmpLib.Messaging
                 // RFC 3412 section 7.2.12: a response must use the user and security level of its request.
                 // Only reports may arrive with a lower level.
                 if (v3Message.Scope.Pdu is not ReportPdu
-                    && !V3ResponseSecurity.Matches(
-                        userTarget.SecurityName,
-                        userTarget.SecurityLevel,
-                        v3Message.SecurityParameters.SecurityName,
-                        securityLevel))
+                    && (!V3ResponseSecurity.Matches(
+                            userTarget.SecurityName,
+                            userTarget.SecurityLevel,
+                            v3Message.SecurityParameters.SecurityName,
+                            securityLevel)
+                        || !V3ResponseSecurity.MatchesEngine(userTarget.EngineId.Span, v3Message.SecurityParameters.EngineId.Span)))
                 {
                     result = MessageProcessingResult.AuthenticationError;
                     return false;

@@ -97,13 +97,13 @@ namespace Lextm.SharpSnmpLib.Security
                 var saltValue = GetNextSalt();
 
                 // Copy engine boots to the first part of privParams
-                EngineBootsMemory.Span.CopyTo(parameters.PrivParams.Span);
+                BinaryHelpers.CopyBytesMostSignificantFirst(parameters.EngineBoots, parameters.PrivParams.Span);
 
                 // Copy salt value to the second part of privParams
                 // Use precise slice to avoid memory copying
                 BinaryHelpers.CopyBytesMostSignificantFirst(
                     saltValue,
-                    parameters.PrivParams.Span[EngineBootsMemory.Length..]);
+                    parameters.PrivParams.Span[4..]);
 
                 var salt = parameters.PrivParams.Span;
 

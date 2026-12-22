@@ -132,5 +132,8 @@ Measured with `api-compare/api-parity` (run `dotnet run -c Release` in that fold
 - **Affected types**: `SnmpMessageExtension.GetResponse()`/`GetResponseAsync()`, `Messenger` v3 methods, `SecurityParameters.IsInvalid`.
 - **Migration guidance**:
   - A response whose user or security level differs from the request is refused with an exception. Reports are still returned at a lower level.
+  - A response from another engine ID than the one the request was sent to is refused, even if its digest is valid.
   - When a `UserRegistry` is passed for an authenticated request, it must contain the authentication provider of that user.
   - `IsInvalid` is `true` for a received message that failed authentication or decryption, names an unknown user, claims a security level without a user name, or claims authentication for a user that is registered without it. v12 returned a `MalformedMessage` for unknown users. Check `Parameters.IsInvalid` and `Header.SecurityLevel` before trusting a trap or inform.
+  - `IsInvalid` is also `true` for a message that uses privacy without authentication.
+  - Set `UserRegistry.CheckTimeWindow` to `true` to report replayed traps as invalid. It is off by default, because devices that do not increase their engine boots value when they restart would be refused.

@@ -13,11 +13,11 @@ namespace Lextm.SharpSnmpLib.Security
         /// <summary>
         /// Represents engine Boots Memory.
         /// </summary>
-        protected Memory<byte> EngineBootsMemory;
+        protected Memory<byte> EngineBootsMemory = new byte[4];
         /// <summary>
         /// Represents engine Time Memory.
         /// </summary>
-        protected Memory<byte> EngineTimeMemory;
+        protected Memory<byte> EngineTimeMemory = new byte[4];
         /// <summary>
         /// Gets the authentication provider associated with this privacy provider.
         /// </summary>

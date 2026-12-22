@@ -25,6 +25,8 @@ namespace Lextm.SharpSnmpLib.Security
         private readonly object _localizedKeyCacheLock = new();
         private readonly List<LocalizedKeyCacheEntry> _localizedKeyCache = [];
         private const int LocalizedKeyCacheCapacity = 64;
+        private readonly List<(byte[] Secret, byte[] MasterKey)> _masterKeyCache = [];
+        private const int MasterKeyCacheCapacity = 64;
 
         private sealed class LocalizedKeyCacheEntry
         {
@@ -191,7 +193,36 @@ namespace Lextm.SharpSnmpLib.Security
         private void ComputeLocalizedKey(in ReadOnlyMemory<byte> secret, in ReadOnlyMemory<byte> engineId, Span<byte> destination)
         {
             using var hash = IncrementalHash.CreateHash(_name);
-            KeyUtils.GenerateLocalizedKey(secret.Span, engineId.Span, hash, destination);
+            KeyUtils.LocalizeKey(GetMasterKey(secret.Span, hash), engineId.Span, hash, destination[..DigestSize]);
+        }
+
+        // Anyone can send messages with new engine IDs, so those must not repeat the 1MB passphrase expansion.
+        private byte[] GetMasterKey(ReadOnlySpan<byte> secret, IncrementalHash hash)
+        {
+            lock (_masterKeyCache)
+            {
+                for (var i = 0; i < _masterKeyCache.Count; i++)
+                {
+                    var entry = _masterKeyCache[i];
+                    if (secret.SequenceEqual(entry.Secret))
+                    {
+                        // Keep recently used keys at the end, because the first one is removed when the cache is full.
+                        _masterKeyCache.RemoveAt(i);
+                        _masterKeyCache.Add(entry);
+                        return entry.MasterKey;
+                    }
+                }
+
+                var masterKey = new byte[DigestSize];
+                KeyUtils.ExpandPassphrase(secret, hash, masterKey);
+                if (_masterKeyCache.Count >= MasterKeyCacheCapacity)
+                {
+                    _masterKeyCache.RemoveAt(0);
+                }
+
+                _masterKeyCache.Add((secret.ToArray(), masterKey));
+                return masterKey;
+            }
         }
     }
 }

@@ -42,14 +42,13 @@ namespace Lextm.SharpSnmpLib.Security
 
                 // Create memory slices from the rented array
                 var privacyKey = (Memory<byte>)bufferBackArray[..16];
-                EngineBootsMemory = (Memory<byte>)bufferBackArray[16..20];
 
                 // Update engine boots info
                 EngineBoots = parameters.EngineBoots;
                 UpdateEngineBoots(parameters.EngineBoots);
 
                 // Copy key into privacy key buffer
-                privKey.CopyTo(privacyKey.Span);
+                privKey[..16].CopyTo(privacyKey.Span);
 
                 using var des = DES.Create();
                 // This allocation is unavoidable due to DES API requirements
@@ -59,12 +58,12 @@ namespace Lextm.SharpSnmpLib.Security
                 var saltValue = GetNextSalt();
 
                 // Copy engine boots to the first part of the privacy parameters
-                EngineBootsMemory.Span.CopyTo(parameters.PrivParams.Span);
+                BinaryHelpers.CopyBytesMostSignificantFirst(parameters.EngineBoots, parameters.PrivParams.Span);
 
                 // Copy salt value to the second part of the privacy parameters
                 BinaryHelpers.CopyBytesMostSignificantFirst(
                     saltValue,
-                    parameters.PrivParams.Span[EngineBootsMemory.Length..]); // More precise slicing
+                    parameters.PrivParams.Span[4..]); // More precise slicing
 
                 var salt = parameters.PrivParams.Span;
 
@@ -120,14 +119,13 @@ namespace Lextm.SharpSnmpLib.Security
 
                 // Create memory slices from the rented array
                 var privacyKey = (Memory<byte>)bufferBackArray[..16];
-                EngineBootsMemory = (Memory<byte>)bufferBackArray[16..20];
 
                 // Update engine boots info
                 EngineBoots = parameters.EngineBoots;
                 UpdateEngineBoots(parameters.EngineBoots);
 
                 // Copy key into privacy key buffer
-                privKey.CopyTo(privacyKey.Span);
+                privKey[..16].CopyTo(privacyKey.Span);
 
                 using var des = DES.Create();
                 // This allocation is unavoidable due to DES API requirements
