@@ -18,6 +18,7 @@
 // DEALINGS IN THE SOFTWARE.
 
 using System;
+using System.Security.Cryptography;
 
 namespace Lextm.SharpSnmpLib.Security
 {
@@ -27,7 +28,17 @@ namespace Lextm.SharpSnmpLib.Security
     public sealed class SaltGenerator
     {
         private readonly object _root = new();
-        private long _salt = Convert.ToInt64(new Random().Next(1, int.MaxValue));
+        private long _salt = CreateSeed();
+
+        // Generators created at the same moment must not repeat salts, because that would repeat initialization vectors.
+        private static long CreateSeed()
+        {
+            var bytes = new byte[8];
+            using var random = RandomNumberGenerator.Create();
+            random.GetBytes(bytes);
+            return BitConverter.ToInt64(bytes, 0) & long.MaxValue;
+        }
+
         internal static bool LockSalt { get; set; }
 
         internal void SetSalt(long salt)

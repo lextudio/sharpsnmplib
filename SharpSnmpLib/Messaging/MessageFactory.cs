@@ -129,6 +129,15 @@ namespace Lextm.SharpSnmpLib.Messaging
             }
         }
 
+        // The digests of MD5 and SHA-1 are shorter than the keys of these privacy providers.
+        private static bool ExtendsKey(IPrivacyProvider privacy)
+        {
+#pragma warning disable 618
+            return privacy is TripleDESPrivacyProvider or AES192PrivacyProvider or AES256PrivacyProvider
+                && privacy.AuthenticationProvider is MD5AuthenticationProvider or SHA1AuthenticationProvider;
+#pragma warning restore 618
+        }
+
         private static ISnmpMessage ParseMessageCore(int first, Stream stream, UserRegistry registry)
         {
             var array = DataFactory.CreateSnmpData(first, stream);
@@ -168,6 +177,15 @@ namespace Lextm.SharpSnmpLib.Messaging
 
                 privacy = temp;
                 var code = body[3].TypeCode;
+
+                // Without a real provider nothing verifies the digest, so a message that claims authentication is not valid.
+                // RFC 3412 does not allow privacy without authentication. Discovery messages claim neither.
+                var level = header.SecurityLevel;
+                var authenticated = (level & Levels.Authentication) != 0;
+                var unverifiable = authenticated
+                    ? privacy.AuthenticationProvider is DefaultAuthenticationProvider
+                    : (level & Levels.Privacy) != 0 || code == SnmpType.OctetString;
+                parameters.IsInvalid = unverifiable || !privacy.VerifyHash(version, header, parameters, body[3], body.GetLengthBytes());
                 if (code == SnmpType.Sequence)
                 {
                     // v3 not encrypted
@@ -176,6 +194,12 @@ namespace Lextm.SharpSnmpLib.Messaging
                 else if (code == SnmpType.OctetString)
                 {
                     // v3 encrypted
+                    if (parameters.IsInvalid && ExtendsKey(privacy))
+                    {
+                        // Extending the privacy key is expensive for each new engine ID, so do not do it for forged messages.
+                        return new MalformedMessage(header.MessageId, parameters.UserName, body[3]) { Parameters = { IsInvalid = true } };
+                    }
+
                     try
                     {
                         scope = new Scope((Sequence)privacy.Decrypt(body[3], parameters));
@@ -183,7 +207,7 @@ namespace Lextm.SharpSnmpLib.Messaging
                     catch (SnmpException)
                     {
                         // If decryption failed or gave back invalid data, handle parsing exceptions.
-                        return new MalformedMessage(header.MessageId, parameters.UserName, body[3]);
+                        return new MalformedMessage(header.MessageId, parameters.UserName, body[3]) { Parameters = { IsInvalid = parameters.IsInvalid } };
                     }
                 }
                 else
@@ -191,12 +215,12 @@ namespace Lextm.SharpSnmpLib.Messaging
                     throw new SnmpException(string.Format(CultureInfo.InvariantCulture, "invalid v3 packets scoped data: {0}", code));
                 }
 
-                // Without a real provider nothing verifies the digest, so a message that claims authentication is not valid.
-                // An empty user name is only valid in discovery messages, which claim no security.
-                var level = header.SecurityLevel;
-                var unverifiable = ((level & Levels.Authentication) != 0 && privacy.AuthenticationProvider is DefaultAuthenticationProvider)
-                    || ((level & Levels.Privacy) != 0 && parameters.UserName == OctetString.Empty);
-                if (unverifiable || !privacy.VerifyHash(version, header, parameters, body[3], body.GetLengthBytes()))
+                // The sender of a trap is authoritative for its clock. For informs the receiver is, so the application must check those.
+                if (registry.CheckTimeWindow
+                    && authenticated
+                    && !parameters.IsInvalid
+                    && scope.Pdu.TypeCode == SnmpType.TrapV2Pdu
+                    && !registry.TimeWindow.Accept(parameters.EngineId!.GetRaw(), parameters.EngineBoots!.ToInt32(), parameters.EngineTime!.ToInt32()))
                 {
                     parameters.IsInvalid = true;
                 }

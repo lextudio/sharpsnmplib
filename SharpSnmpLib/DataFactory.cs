@@ -81,6 +81,13 @@ namespace Lextm.SharpSnmpLib
             }
             
             var length = stream.ReadPayloadLength();
+
+            // Primitive types allocate their whole length at once, so a tiny packet must not claim a huge one.
+            if ((type & 0x20) == 0 && stream.CanSeek && (length.Item1 < 0 || length.Item1 > stream.Length - stream.Position))
+            {
+                throw new SnmpException("invalid BER length");
+            }
+
             if (_nestingDepth >= MaxNestingDepth)
             {
                 throw new SnmpException(string.Format(CultureInfo.InvariantCulture, "BER nesting depth exceeds {0}", MaxNestingDepth));

@@ -18,7 +18,6 @@
 // DEALINGS IN THE SOFTWARE.
 
 using System;
-using System.IO;
 using System.Security.Cryptography;
 
 namespace Lextm.SharpSnmpLib.Security
@@ -31,6 +30,7 @@ namespace Lextm.SharpSnmpLib.Security
     {
         private const int Md5KeyCacheCapacity = 100;
         private static readonly CryptoKeyCache Md5KeyCache = new(Md5KeyCacheCapacity);
+        private static readonly MasterKeyCache Md5MasterKeyCache = new();
         private static readonly object Md5KeyCacheLock = new();
 
         private readonly byte[] _password;
@@ -90,34 +90,10 @@ namespace Lextm.SharpSnmpLib.Security
             }
         }
 
-        private byte[] _PasswordToKey(byte[] password, byte[] engineId)
+        private static byte[] _PasswordToKey(byte[] password, byte[] engineId)
         {
-            using MD5 md5 = MD5.Create();
-            var passwordIndex = 0;
-            var count = 0;
-            /* Use while loop until we've done 1 Megabyte */
-            var sourceBuffer = new byte[1048576];
-            var buf = new byte[64];
-            while (count < 1048576)
-            {
-                for (var i = 0; i < 64; ++i)
-                {
-                    // Take the next octet of the password, wrapping
-                    // to the beginning of the password as necessary.
-                    buf[i] = password[passwordIndex++ % password.Length];
-                }
-
-                Buffer.BlockCopy(buf, 0, sourceBuffer, count, buf.Length);
-                count += 64;
-            }
-
-            var digest = md5.ComputeHash(sourceBuffer);
-
-            using var buffer = new MemoryStream();
-            buffer.Write(digest, 0, digest.Length);
-            buffer.Write(engineId, 0, engineId.Length);
-            buffer.Write(digest, 0, digest.Length);
-            return md5.ComputeHash(buffer.ToArray());
+            using MD5 hash = MD5.Create();
+            return Md5MasterKeyCache.Localize(hash, password, engineId);
         }
 
         /// <summary>

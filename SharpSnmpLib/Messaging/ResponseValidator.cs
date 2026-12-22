@@ -69,6 +69,13 @@ namespace Lextm.SharpSnmpLib.Messaging
                 throw ErrorException.Create("response does not match the user or security level of the request", agent, response);
             }
 
+            // Keys are localized per engine, so the key of one engine must not be enough to answer for another.
+            var engine = request.Parameters.EngineId;
+            if (engine != null && engine != OctetString.Empty && response.Parameters.EngineId != engine)
+            {
+                throw ErrorException.Create("response does not match the engine ID of the request", agent, response);
+            }
+
             // The default provider accepts any digest, so an authenticated exchange needs the real one to be registered.
             if (response.Parameters.IsInvalid
                 || ((level & Levels.Authentication) != 0

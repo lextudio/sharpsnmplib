@@ -18,7 +18,6 @@
 // DEALINGS IN THE SOFTWARE.
 
 using System;
-using System.IO;
 
 using System.Security.Cryptography;
 
@@ -32,6 +31,7 @@ namespace Lextm.SharpSnmpLib.Security
     {
         private const int Sha256KeyCacheCapacity = 100;
         private static readonly CryptoKeyCache Sha256KeyCache = new(Sha256KeyCacheCapacity);
+        private static readonly MasterKeyCache Sha256MasterKeyCache = new();
         private static readonly object Sha256KeyCacheLock = new();
 
         private readonly byte[] _password;
@@ -89,34 +89,10 @@ namespace Lextm.SharpSnmpLib.Security
             }
         }
 
-        private byte[] _PasswordToKey(byte[] password, byte[] engineId)
+        private static byte[] _PasswordToKey(byte[] password, byte[] engineId)
         {
-            using SHA256 sha = SHA256.Create();
-            var passwordIndex = 0;
-            var count = 0;
-            /* Use while loop until we've done 1 Megabyte */
-            var sourceBuffer = new byte[1048576];
-            var buf = new byte[64];
-            while (count < 1048576)
-            {
-                for (var i = 0; i < 64; ++i)
-                {
-                    // Take the next octet of the password, wrapping
-                    // to the beginning of the password as necessary.
-                    buf[i] = password[passwordIndex++ % password.Length];
-                }
-
-                Buffer.BlockCopy(buf, 0, sourceBuffer, count, buf.Length);
-                count += 64;
-            }
-
-            var digest = sha.ComputeHash(sourceBuffer);
-
-            using var buffer = new MemoryStream();
-            buffer.Write(digest, 0, digest.Length);
-            buffer.Write(engineId, 0, engineId.Length);
-            buffer.Write(digest, 0, digest.Length);
-            return sha.ComputeHash(buffer.ToArray());
+            using SHA256 hash = SHA256.Create();
+            return Sha256MasterKeyCache.Localize(hash, password, engineId);
         }
 
         /// <summary>
