@@ -98,14 +98,17 @@ namespace Lextm.SharpSnmpLib.Messaging
                 }
 
                 var pdu = Body.Pdu();
+
+                // The values come from the agent, so they can be out of range. This must not throw while the exception is logged.
                 var index = pdu.ErrorIndex.ToInt32();
+                var id = index > 0 && index <= pdu.Variables.Count ? pdu.Variables[index - 1].Id : null;
                 return string.Format(
                     CultureInfo.InvariantCulture,
                     "{0}. {1}. Index: {2}. Errored Object ID: {3}",
                     Message,
-                    pdu.ErrorStatus.ToErrorCode(),
+                    (ErrorCode)pdu.ErrorStatus.ToInt32(),
                     index.ToString(CultureInfo.InvariantCulture),
-                    index == 0 ? null : pdu.Variables[index - 1].Id);
+                    id);
             }
         }
 

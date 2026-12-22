@@ -258,7 +258,7 @@ namespace Lextm.SharpSnmpLib.Messaging
                         continue;
                     }
 
-                    if (report.Pdu().ErrorStatus.ToErrorCode() != ErrorCode.NoError)
+                    if (report.Pdu().ErrorStatus.ToInt32() != 0)
                     {
                         continue;
                     }
@@ -277,7 +277,7 @@ namespace Lextm.SharpSnmpLib.Messaging
                     continue;
                 }
 
-                if (response.ErrorStatus != ErrorCode.NoError)
+                if (response.Pdu().ErrorStatus.ToInt32() != 0)
                 {
                     continue;
                 }

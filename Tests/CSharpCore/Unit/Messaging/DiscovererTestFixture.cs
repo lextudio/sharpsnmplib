@@ -24,7 +24,8 @@ namespace Lextm.SharpSnmpLib.Unit.Messaging
                     var id = MessageFactory.ParseMessages(received.Buffer, new UserRegistry())[0].RequestId();
                     var variables = withVariable ? new List<Variable> { new(new ObjectIdentifier("1.3.6.1.2.1.1.1.0"), new OctetString("agent")) } : new List<Variable>();
                     var answer = new ResponseMessage(id, VersionCode.V2, new OctetString("public"), ErrorCode.NoError, 0, variables).ToBytes();
-                    foreach (var bytes in new[] { new byte[] { 1, 2, 3 }, new byte[] { 0x30, 0 }, answer })
+                    var unknownError = new ResponseMessage(id, VersionCode.V2, new OctetString("public"), (ErrorCode)99, 1, variables).ToBytes();
+                    foreach (var bytes in new[] { new byte[] { 1, 2, 3 }, new byte[] { 0x30, 0 }, unknownError, answer })
                     {
                         await agent.SendAsync(bytes, bytes.Length, received.RemoteEndPoint);
                     }
@@ -51,6 +52,18 @@ namespace Lextm.SharpSnmpLib.Unit.Messaging
                 await discoverer.DiscoverAsync(VersionCode.V2, (IPEndPoint)agent.Client.LocalEndPoint, new OctetString("public"), 500);
                 Assert.Equal(round, found);
             }
+        }
+
+        [Theory]
+        [InlineData(99, 1)]
+        [InlineData(-1, -5)]
+        [InlineData(2, 50)]
+        [InlineData(2, int.MinValue)]
+        public void InvalidErrorValuesCanBeLogged(int status, int index)
+        {
+            var variables = new List<Variable> { new(new ObjectIdentifier("1.3.6.1.2.1.1.1.0"), new OctetString("agent")) };
+            var body = new ResponseMessage(1, VersionCode.V2, new OctetString("public"), (ErrorCode)status, index, variables);
+            Assert.Contains("error in response", ErrorException.Create("error in response", IPAddress.Loopback, body).ToString());
         }
 
 #if NET6_0_OR_GREATER

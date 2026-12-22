@@ -532,8 +532,14 @@ namespace Lextm.SharpSnmpLib.Messaging
                     Messenger.MaxMessageSize,
                     reply);
                 reply = await request.GetResponseAsync(receiver, token).ConfigureAwait(false);
+                if (reply is ReportMessage)
+                {
+                    // The variables of a report are not data of the agent.
+                    return new Tuple<bool, IList<Variable>, ISnmpMessage>(false, new List<Variable>(0), report);
+                }
             }
-            else if (reply.Pdu().ErrorStatus.ToInt32() != 0)
+
+            if (reply.Pdu().ErrorStatus.ToInt32() != 0)
             {
                 throw ErrorException.Create(
                     "error in response",
