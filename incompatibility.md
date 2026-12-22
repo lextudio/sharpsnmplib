@@ -138,3 +138,9 @@ Measured with `api-compare/api-parity` (run `dotnet run -c Release` in that fold
   - `IsInvalid` is `true` for a received message that failed authentication or decryption, names an unknown user, claims a security level without a user name, or claims authentication for a user that is registered without it. v12 returned a `MalformedMessage` for unknown users. Check `Parameters.IsInvalid` and `Header.SecurityLevel` before trusting a trap or inform.
   - `IsInvalid` is also `true` for a message that uses privacy without authentication.
   - Set `UserRegistry.CheckTimeWindow` to `true` to report replayed traps as invalid. It is off by default, because devices that do not increase their engine boots value when they restart would be refused.
+
+## [Code Fix] `Messenger` reports errors of the agent
+
+- **Root cause**: earlier v13 previews ignored the error status of responses, so `Messenger.Set` returned normally when the agent refused the change.
+- **Affected types**: `Messenger` get, set, bulk walk and inform methods.
+- **Migration guidance**: as in v12, these methods throw `ErrorException` when the agent answers with an error. Inform methods threw `InvalidOperationException` in earlier v13 previews. `Walk` still ends without an exception.

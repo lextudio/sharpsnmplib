@@ -229,6 +229,7 @@ public static partial class Messenger
             token
         ) as ResponsePdu;
 
+        ThrowOnError(response!, version, endpoint, community);
         return response!.VariableBindings!.ToList();
     }
 
@@ -294,6 +295,7 @@ public static partial class Messenger
             scopedPdu
         ) as Scope;
 
+        ThrowOnError(response!, VersionCode.V3, endpoint, new OctetString(username));
         return response!.VariableBindings!.ToList();
     }
 
@@ -375,6 +377,7 @@ public static partial class Messenger
             token
         ) as ResponsePdu;
 
+        ThrowOnError(response!, version, endpoint, community);
         return response!.VariableBindings!.ToList();
     }
 
@@ -424,6 +427,7 @@ public static partial class Messenger
             scopedPdu
         ) as Scope;
 
+        ThrowOnError(response!, VersionCode.V3, endpoint, new OctetString(username));
         return response!.VariableBindings!.ToList();
     }
 
@@ -681,6 +685,7 @@ public static partial class Messenger
             }
         ) as ResponsePdu;
 
+        ThrowOnError(response!, version, endpoint, community);
         var next = response!.VariableBindings;
         return new Tuple<bool, IList<Variable>, Pdu?>(!next!.IsEmpty, next.ToArray(), null);
     }
@@ -935,10 +940,7 @@ public static partial class Messenger
             pdu
         ) as ResponsePdu;
 
-        if (response!.ErrorStatus.Value != (int)ErrorCode.NoError)
-        {
-            throw new InvalidOperationException($"Error in response: {response.ErrorStatus}");
-        }
+        ThrowOnError(response!, version, endpoint, community);
     }
 
     /// <summary>
@@ -1153,10 +1155,7 @@ public static partial class Messenger
             throw new InvalidOperationException("Expected a response PDU for INFORM request.");
         }
 
-        if (responsePdu.ErrorStatus.Value != (int)ErrorCode.NoError)
-        {
-            throw new InvalidOperationException($"Error in response: {responsePdu.ErrorStatus}");
-        }
+        ThrowOnError(response!, version, endpoint, community);
     }
 
     /// <summary>
@@ -1509,6 +1508,7 @@ public static partial class Messenger
             initialPdu
         ) as Scope;
 
+        ThrowOnError(response!, VersionCode.V3, endpoint, target.SecurityName);
         var next = response!.VariableBindings!.ToArray();
         var moreData = next.Length > 0;
 
@@ -1579,6 +1579,7 @@ public static partial class Messenger
                 bulkPdu
             ) as Scope;
 
+            ThrowOnError(response!, VersionCode.V3, endpoint, target.SecurityName);
             next = response!.VariableBindings!.ToArray();
             moreData = next.Length > 0;
         }
@@ -1656,11 +1657,7 @@ public static partial class Messenger
         ) as Scope;
 
         // Process response
-        var responsePdu = response!.Pdu as ResponsePdu;
-        if (responsePdu!.ErrorStatus.Value != (int)ErrorCode.NoError)
-        {
-            throw new InvalidOperationException($"Error in response: {responsePdu.ErrorStatus}");
-        }
+        ThrowOnError(response!, VersionCode.V3, endpoint, target.SecurityName);
     }
 
     /// <summary>
@@ -1726,6 +1723,34 @@ public static partial class Messenger
             scopedPdu,
             false // Don't expect a response for TRAPv2
         );
+    }
+
+    // The agent refused the operation, so the caller must not take it for a success.
+    private static void ThrowOnError(IScope response, VersionCode version, IPEndPoint endpoint, OctetString name)
+    {
+        if (response.Pdu.ErrorStatus.Value == (int)ErrorCode.NoError)
+        {
+            return;
+        }
+
+        ISnmpMessage message = version switch
+        {
+            VersionCode.V1 => new SnmpV1Message { Community = name, Scope = response },
+            VersionCode.V2 => new SnmpV2Message { Community = name, Scope = response },
+            _ => new SnmpV3Message
+            {
+                Header = new HeaderData { MsgId = response.Pdu.RequestId.Value, MsgMaxSize = MaxMessageSize, MsgSecurityModel = SecurityModel.Usm },
+                SecurityParameters = new UsmSecurityParameters
+                {
+                    SecurityName = name,
+                    EngineId = ((Scope)response).ContextEngineId.ToArray(),
+                    AuthParams = Memory<byte>.Empty,
+                    PrivParams = Memory<byte>.Empty
+                },
+                Scope = (Scope)response
+            }
+        };
+        throw ErrorException.Create("error in response", endpoint.Address, message);
     }
 
     private static T ExecuteWithTimeout<T>(Func<Task<T>> action, int timeout)
