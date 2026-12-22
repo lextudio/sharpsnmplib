@@ -141,7 +141,7 @@ namespace Lextm.SharpSnmpLib.Messaging
 
             if (target.ProtocolVersion == VersionCode.V3)
             {
-                return await SendPduV3(transport, target, targetAddress, scope, expectResponse, linkedCts.Token);
+                return await SendPduV3(transport, target, targetAddress, scope, expectResponse, false, linkedCts.Token);
             }
 
             try
@@ -192,8 +192,14 @@ namespace Lextm.SharpSnmpLib.Messaging
                                 throw new SnmpMessageProcessingException($"PDU handle mismatch: expected {pduHandle}, got {resPduHandle}");
                             }
 
+                            if (!message.Scope!.Pdu.IsResponse())
+                            {
+                                _logger?.LogError("Received non-response PDU: {Pdu}", message.Scope.Pdu);
+                                throw new SnmpMessageProcessingException($"Received non-response PDU from {targetAddress}");
+                            }
+
                             _logger?.LogDebug("Response PDU prepared successfully");
-                            return message.Scope!.Pdu;
+                            return message.Scope.Pdu;
                         }
                         else
                         {
@@ -239,6 +245,7 @@ namespace Lextm.SharpSnmpLib.Messaging
         /// <param name="targetAddress">The network address (IP:port) of the SNMPv3 agent.</param>
         /// <param name="scope">The PDU to send.</param>
         /// <param name="expectResponse">If <c>true</c>, waits for and validates the response.</param>
+        /// <param name="timeSynchronized">If <c>true</c>, the PDU was already sent again after a time synchronization.</param>
         /// <param name="cancellationToken">Cancellation token for the operation.</param>
         /// <returns>The response scope or original scope if no response expected.</returns>
         /// <remarks>
@@ -253,7 +260,7 @@ namespace Lextm.SharpSnmpLib.Messaging
         /// </list>
         /// <para>
         /// If the response indicates engine time has changed (RFC 3414), it updates the cached parameters
-        /// and recursively sends the PDU again with updated timing.
+        /// and sends the PDU again once with updated timing. A second such report fails the operation.
         /// </para>
         /// </remarks>
         private async ValueTask<IScope> SendPduV3(
@@ -262,6 +269,7 @@ namespace Lextm.SharpSnmpLib.Messaging
             IPEndPoint targetAddress,
             IScope scope,
             bool expectResponse,
+            bool timeSynchronized,
             CancellationToken cancellationToken)
         {
             _logger?.LogDebug("Sending PDU using SNMPv3");
@@ -367,13 +375,19 @@ namespace Lextm.SharpSnmpLib.Messaging
                                     _logger?.LogError("Received non-response PDU: {Pdu}", resPdu);
                                     if (resPdu.VariableBindings?.Count() == 1 && resPdu.VariableBindings.First().Id.Oid == "1.3.6.1.6.3.15.1.1.2.0")
                                     {
+                                        // Reports are not authenticated, so an agent that keeps sending them must not cause endless requests.
+                                        if (timeSynchronized)
+                                        {
+                                            throw new SnmpMessageProcessingException($"{targetAddress} still reports notInTimeWindow after time synchronization");
+                                        }
+
                                         // IMPORTANT: This is a special case for engine discovery RFC3414
                                         var v3Message = (SnmpV3Message)message;
                                         userTarget.EngineTime = v3Message.SecurityParameters.EngineTime;
                                         userTarget.EngineBoots = v3Message.SecurityParameters.EngineBoots;
                                         _logger?.LogDebug("Engine time updated: Boots={EngineBoots}, Time={EngineTime}", userTarget.EngineBoots, userTarget.EngineTime);
 
-                                        return await SendPduV3(transport, target, targetAddress, scope, expectResponse, cancellationToken).ConfigureAwait(false);
+                                        return await SendPduV3(transport, target, targetAddress, scope, expectResponse, true, cancellationToken).ConfigureAwait(false);
                                     }
 
                                     throw new SnmpMessageProcessingException($"Received non-response PDU from {targetAddress}, {resPdu.VariableBindings?.First().Id}");

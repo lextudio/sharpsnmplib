@@ -1317,14 +1317,13 @@ public static partial class Messenger
         uint timestamp,
         IList<Variable> variables,
         ISnmpTransport transport)
-        => SendTrapV2CoreAsync(requestId, version, endpoint, community, contextName, enterprise, timestamp, variables, transport, CancellationToken.None);
+        => SendTrapV2CoreAsync(requestId, version, endpoint, community, enterprise, timestamp, variables, transport, CancellationToken.None);
 
     private static async Task SendTrapV2CoreAsync(
         int requestId,
         VersionCode version,
         IPEndPoint endpoint,
         OctetString community,
-        OctetString contextName,
         ObjectIdentifier enterprise,
         uint timestamp,
         IList<Variable> variables,
@@ -1395,7 +1394,7 @@ public static partial class Messenger
     private static async Task SendTrapV2OverUdpAsync(int requestId, VersionCode version, IPEndPoint endpoint, OctetString community, ObjectIdentifier enterprise, uint timestamp, IList<Variable> variables, CancellationToken token)
     {
         using var transport = new BasicUdpTransport(endpoint);
-        await SendTrapV2CoreAsync(requestId, version, endpoint, community, OctetString.Empty, enterprise, timestamp, variables, transport, token).ConfigureAwait(false);
+        await SendTrapV2CoreAsync(requestId, version, endpoint, community, enterprise, timestamp, variables, transport, token).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -1551,8 +1550,15 @@ public static partial class Messenger
                 break;
             }
 
-            // Use the last variable from current response as seed for next request
-            seed = next[next.Length - 1];
+            // Use the last variable from current response as seed for next request.
+            // Guard against agents returning duplicate or backward OIDs, which can cause endless walks.
+            var candidate = next[next.Length - 1];
+            if (candidate.Id <= seed.Id)
+            {
+                break;
+            }
+
+            seed = candidate;
 
             // Get next batch of variables
             var bulkPdu = new Scope

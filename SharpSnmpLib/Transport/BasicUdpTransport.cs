@@ -23,6 +23,12 @@ namespace Lextm.SharpSnmpLib.Messaging
         private const int MaxUdpSize = 65536;
 
         /// <summary>
+        /// Gets a value indicating whether datagrams from any endpoint are accepted. By default only datagrams from the
+        /// target address and port are, and others are ignored. Set it for devices that answer from another address or port.
+        /// </summary>
+        public bool AcceptAnySource { get; init; }
+
+        /// <summary>
         /// Gets target End Point.
         /// </summary>
         public IPEndPoint TargetEndPoint { get; private set; }
@@ -72,11 +78,16 @@ namespace Lextm.SharpSnmpLib.Messaging
         {
             byte[] buffer = GC.AllocateArray<byte>(MaxUdpSize, pinned: true);
 
-            var received = await _udpClient.Client.ReceiveFromAsync(
-                buffer.AsMemory(),
-                SocketFlags.None,
-                targetEndPoint,
-                cancellationToken).ConfigureAwait(false);
+            SocketReceiveFromResult received;
+            do
+            {
+                received = await _udpClient.Client.ReceiveFromAsync(
+                    buffer.AsMemory(),
+                    SocketFlags.None,
+                    targetEndPoint,
+                    cancellationToken).ConfigureAwait(false);
+            }
+            while (!AcceptAnySource && !UdpSource.Matches(targetEndPoint, received.RemoteEndPoint));
 
             var receivedBytes = received.ReceivedBytes;
 

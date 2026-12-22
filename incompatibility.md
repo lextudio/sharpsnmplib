@@ -116,6 +116,16 @@ Measured with `api-compare/api-parity` (run `dotnet run -c Release` in that fold
 - **Affected types**: `DataFactory`, `Sequence`, `VarBindList`.
 - **Migration guidance**: do not rely on a parsed nested sequence being a `Sequence` instance. A variable binding whose value is a sequence still throws `NotImplementedException`.
 
+## [Behavior] Responses must match their request
+
+- **Root cause**: v12 matched a response by request ID only, so any host could complete a request, and an agent could keep a manager busy without end.
+- **Affected types**: `SnmpMessageExtension.GetResponse()`/`GetResponseAsync()`, `Messenger`, `Discovery`, `BasicUdpTransport`.
+- **Migration guidance**:
+  - A response with another version, community name or PDU type is refused with an exception.
+  - UDP datagrams from an address or port other than the target are ignored, so a device that answers from another one now times out. For such a device, pass `new BasicUdpTransport(endpoint) { AcceptAnySource = true }` to the `Messenger` overloads that take a transport.
+  - Walks end when an agent returns OIDs that do not increase.
+  - A v3 request is sent again only once after a `notInTimeWindow` report.
+
 ## [Behavior] Stricter SNMPv3 security checks
 
 - **Root cause**: RFC 3412 section 7.2.12 requires a response to use the user and security level of its request, and RFC 3414 requires unauthenticated messages to be discarded.

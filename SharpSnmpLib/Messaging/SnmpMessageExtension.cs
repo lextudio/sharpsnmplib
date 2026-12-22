@@ -244,7 +244,12 @@ public static class SnmpMessageExtension
         SocketReceiveFromResult result;
         try
         {
-            result = await udpSocket.ReceiveFromAsync(reply.AsMemory(), SocketFlags.None, remote, token).ConfigureAwait(false);
+            // Datagrams from other endpoints do not answer this request.
+            do
+            {
+                result = await udpSocket.ReceiveFromAsync(reply.AsMemory(), SocketFlags.None, remote, token).ConfigureAwait(false);
+            }
+            while (!UdpSource.Matches(receiver, result.RemoteEndPoint));
         }
         catch (SocketException ex) when (ex.SocketErrorCode == SocketError.TimedOut || ex.SocketErrorCode == SocketError.WouldBlock)
         {
@@ -261,11 +266,16 @@ public static class SnmpMessageExtension
         if (responseId != requestId)
             throw new SnmpException($"wrong response sequence: expected {requestId}, received {responseId}");
 
-        if (request.ProtocolVersion == VersionCode.V3)
-        {
-            if (response.ProtocolVersion != VersionCode.V3)
-                throw new SnmpException($"wrong response version: expected {request.ProtocolVersion}, received {response.ProtocolVersion}");
+        if (response.ProtocolVersion != request.ProtocolVersion)
+            throw new SnmpException($"wrong response version: expected {request.ProtocolVersion}, received {response.ProtocolVersion}");
 
+        if (request.ProtocolVersion != VersionCode.V3)
+        {
+            if (response.Parameters.UserName != request.Parameters.UserName)
+                throw new SnmpException("response does not match the community name of the request");
+        }
+        else
+        {
             // The default provider accepts any digest, so an authenticated exchange needs the real one to be registered.
             if (responseCode != SnmpType.ReportPdu
                 && (request.Header.SecurityLevel & Levels.Authentication) != 0

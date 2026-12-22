@@ -41,6 +41,12 @@ namespace Lextm.SharpSnmpLib.Messaging
                 sendPduHandle = message.Scope!.RequestId;
                 securityName = ((SnmpV2Message)message).Community;
                 securityModel = (SecurityModel)(int)message.ProtocolVersion;
+                if (((SnmpV2Message)message).Community != target.SecurityName)
+                {
+                    result = MessageProcessingResult.AuthenticationError;
+                    return false;
+                }
+
                 return true;
             }
             catch
