@@ -1,5 +1,29 @@
 # Release Notes
 
+## 13.0.0-beta.5 - Released on 2026-12-25
+
+**NuGet Package**
+
+[![NuGet Version](https://img.shields.io/nuget/vpre/Lextm.SharpSnmpLib)
+](https://www.nuget.org/packages/Lextm.SharpSnmpLib/13.0.0-beta.5)
+
+**Supported Platforms**
+
+* .NET 10 and above.
+
+**Changes Since 13.0.0-beta.4**
+
+This is a security release. All users of earlier 13.0.0 betas should upgrade.
+
+* Responses must match the source, community name, user, security level and engine of their request. Set `AcceptAnySource` of `BasicUdpTransport` for devices that answer from another address or port.
+* SNMPv3 traps and informs that fail verification are reported through `Parameters.IsInvalid`. Messages without authentication are not, so check `Header.SecurityLevel` too.
+* Added `UserRegistry.CheckTimeWindow` to report replayed SNMPv3 traps as invalid. It is off by default.
+* `Messenger` throws `ErrorException` when an agent answers with an error, as in v12. Earlier betas returned normally, even if a set operation was refused.
+* `BulkWalkV3Async` ends when OIDs do not increase, and a request is sent again only once after a time synchronization.
+* Fixed DES privacy with SHA authentication (#707), and privacy providers that are shared between threads.
+* Fixed SNMP over TCP and the address and time types of v1 traps. Both do not interoperate with earlier 13.0.0 betas.
+* Fixed socket leaks in discovery and the `Discoverer` overloads that take a cancellation token.
+
 ## 13.0.0-beta.4 - Released on 2026-12-06
 
 **NuGet Package**
