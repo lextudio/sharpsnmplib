@@ -74,7 +74,25 @@ namespace Lextm.SharpSnmpLib
         {
             var octets = reader.ReadOctetString(
                 expectedTag: AsnTypes.IpAddress);
+            if (octets.Length != 4)
+            {
+                throw new AsnContentException($"An IpAddress has 4 bytes, found {octets.Length}.");
+            }
+
             return new(octets);
+        }
+
+        /// <summary>
+        /// Determines whether both values have the same bytes.
+        /// </summary>
+        public bool Equals(IP other) => AddressBytes.AsSpan().SequenceEqual(other.AddressBytes);
+
+        /// <inheritdoc/>
+        public override int GetHashCode()
+        {
+            var hash = new HashCode();
+            hash.AddBytes(AddressBytes);
+            return hash.ToHashCode();
         }
 
         /// <summary>
@@ -90,8 +108,7 @@ namespace Lextm.SharpSnmpLib
         /// </summary>
         public override string ToString()
         {
-            var ip = AddressBytes;
-            return $"IpAddress: {ip[0]}.{ip[1]}.{ip[2]}.{ip[3]}";
+            return new System.Net.IPAddress(AddressBytes).ToString();
         }
     }
 }

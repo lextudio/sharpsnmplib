@@ -534,8 +534,7 @@ namespace Lextm.SharpSnmpLib.Messaging
                 // Try to decode the message to extract engine parameters
                 try
                 {
-                    var reader = new AsnReader(incomingData, AsnEncodingRules.BER);
-                    var v3Response = SnmpV3Message.ReadFrom(reader);
+                    var v3Response = SnmpDecoder.Decode(incomingData, SnmpV3Message.ReadFrom);
                     if (outgoingMessage is SnmpV3Message request && v3Response.Header.MsgId != request.Header.MsgId)
                     {
                         throw new SnmpException($"wrong response sequence: expected {request.Header.MsgId}, received {v3Response.Header.MsgId}");

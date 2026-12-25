@@ -54,14 +54,7 @@ namespace Lextm.SharpSnmpLib
         /// </summary>
         public static ReportPdu ReadFrom(AsnReader reader)
         {
-            var seq = reader.ReadSequence(
-                expectedTag: SnmpAsnTags.ReportMsg);
-
-            seq.TryReadInt32(out var requestId);
-            seq.TryReadInt32(out var errorStatus);
-            seq.TryReadInt32(out var errorIndex);
-
-            var bindings = VarBindList.ReadFrom(seq);
+            var (requestId, errorStatus, errorIndex, bindings) = ReadFields(reader, SnmpAsnTags.ReportMsg);
 
             return new ReportPdu
             {

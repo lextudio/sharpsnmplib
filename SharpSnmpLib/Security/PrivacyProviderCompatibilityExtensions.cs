@@ -338,8 +338,7 @@ public static class PrivacyProviderCompatibilityExtensions
 
         try
         {
-            var reader = new AsnReader(data.Encode(), AsnEncodingRules.BER);
-            return Scope.ReadFrom(reader);
+            return SnmpDecoder.Decode(data.Encode(), Scope.ReadFrom);
         }
         catch (Exception ex)
         {

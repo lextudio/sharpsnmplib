@@ -124,6 +124,7 @@ namespace Lextm.SharpSnmpLib.Security
             // Ensure auth parameters buffer is properly initialized before encoding
             newAuthParams.Span.Fill(0);
             message.SecurityParameters.AuthParams = newAuthParams;
+            message.RawBytes = null;
 
             // This will encode the message with zeroed auth parameters
             // Note: message.Encode() creates a new byte array - this allocation is inherent to the encoding process
@@ -142,29 +143,31 @@ namespace Lextm.SharpSnmpLib.Security
         /// <inheritdoc/>
         public bool AuthenticateIncomingMsg(SnmpV3Message message)
         {
-            // Get a reference to the auth params to avoid unnecessary copying
-            var authParams = message.SecurityParameters.AuthParams.Span;
+            var authParams = message.SecurityParameters.AuthParams;
             if (authParams.Length != TruncatedDigestSize)
             {
                 // RFC 3414 section 6.3.2 and 7.3.2: a digest of any other length is an authentication failure.
                 return false;
             }
 
+            // The digest covers the bytes that were received. Encoding the message again can give other bytes,
+            // because BER allows several encodings of the same value.
+            var wholeMsg = message.RawBytes?.ToArray() ?? message.Encode();
+            if (!UsmSecurityParameters.TryFindAuthParams(wholeMsg, out var offset, out var length)
+                || length != authParams.Length)
+            {
+                return false;
+            }
+
+            wholeMsg.AsSpan(offset, length).Clear();
+
             using var hmac = CreateHmac(message.SecurityParameters.EngineId);
-
-            // Use stackalloc for messageDigest to avoid heap allocation
-            Span<byte> messageDigest = stackalloc byte[TruncatedDigestSize];
-            authParams.CopyTo(messageDigest);
-            authParams.Fill(0);
-
-            // Note: message.Encode() creates a new byte array - this allocation is inherent to the encoding process
-            ReadOnlyMemory<byte> wholeMsg = message.Encode();
 
             // Use stack allocation for digest to avoid heap allocation
             Span<byte> digest = stackalloc byte[DigestSize];
-            if (hmac.TryComputeHash(wholeMsg.Span, digest, out _))
+            if (hmac.TryComputeHash(wholeMsg, digest, out _))
             {
-                return CryptographicOperations.FixedTimeEquals(digest[..TruncatedDigestSize], messageDigest);
+                return CryptographicOperations.FixedTimeEquals(digest[..TruncatedDigestSize], authParams.Span);
             }
 
             return false;

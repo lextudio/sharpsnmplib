@@ -56,19 +56,22 @@ namespace Lextm.SharpSnmpLib
         {
             var rootSeq = reader.ReadSequence();
 
-            rootSeq.TryReadInt32(out var msgId);
+            var msgId = rootSeq.ReadInt32();
+            var msgMaxSize = rootSeq.ReadInt32();
+            var flags = rootSeq.ReadOctetString();
+            if (flags.Length == 0)
+            {
+                throw new AsnContentException("The message flags are missing.");
+            }
 
-            rootSeq.TryReadInt32(out var msgMaxSize);
-
-            var flags = (MsgFlag)rootSeq.ReadOctetString()[0];
-
-            rootSeq.TryReadInt32(out var msgSecurityModel);
+            var msgSecurityModel = rootSeq.ReadInt32();
+            rootSeq.ThrowIfNotEmpty();
 
             return new HeaderData
             {
                 MsgId = msgId,
                 MsgMaxSize = msgMaxSize,
-                MsgFlags = flags,
+                MsgFlags = (MsgFlag)flags[0],
                 MsgSecurityModel = (SecurityModel)msgSecurityModel
             };
         }

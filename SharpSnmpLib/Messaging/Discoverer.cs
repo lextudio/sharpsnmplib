@@ -389,12 +389,12 @@ public sealed class Discoverer
         variable = null;
         try
         {
-            // AsnReader requires byte[], so copy from the span.
-            var reader = new AsnReader(packet.ToArray(), AsnEncodingRules.BER);
+            // The decoder reads from memory, so copy from the span.
+            var encoded = packet.ToArray();
             Pdu? pdu;
             if (version == VersionCode.V3)
             {
-                var message = SnmpV3Message.ReadFrom(reader);
+                var message = SnmpDecoder.Decode(encoded, SnmpV3Message.ReadFrom);
                 if (message.Header.MsgId != id || message.Scope?.Pdu is not (ReportPdu or ResponsePdu))
                 {
                     return false;
@@ -404,7 +404,9 @@ public sealed class Discoverer
             }
             else
             {
-                pdu = (version == VersionCode.V1 ? SnmpV1Message.ReadFrom(reader).Scope : SnmpV2Message.ReadFrom(reader).Scope) as Pdu;
+                pdu = (version == VersionCode.V1
+                    ? SnmpDecoder.Decode(encoded, SnmpV1Message.ReadFrom).Scope
+                    : SnmpDecoder.Decode(encoded, SnmpV2Message.ReadFrom).Scope) as Pdu;
                 if (pdu is not ResponsePdu || pdu.RequestId != id)
                 {
                     return false;
@@ -414,7 +416,7 @@ public sealed class Discoverer
             variable = Convert(pdu.VariableBindings?.FirstOrDefault());
             return true;
         }
-        catch (Exception)
+        catch (SnmpDecodeException)
         {
             return false;
         }

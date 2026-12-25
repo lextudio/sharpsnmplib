@@ -1,4 +1,5 @@
 using Lextm.SharpSnmpLib;
+using Lextm.SharpSnmpLib.Messaging;
 using System.Formats.Asn1;
 
 namespace Lextm.SharpSnmpLib
@@ -52,52 +53,37 @@ namespace Lextm.SharpSnmpLib
             }
         }
 
+        /// <inheritdoc/>
+        public override string ToString() => SnmpMessageCompatibilityExtensions.Describe(this, Community, Scope?.Pdu);
+
         /// <summary>
         /// Reads a value from an ASN.1 reader.
         /// </summary>
         public static SnmpV1Message ReadFrom(AsnReader reader)
         {
+            var rawBytes = reader.PeekEncodedValue().ToArray();
             var rootSeq = reader.ReadSequence();
-
-            rootSeq.TryReadInt32(out var version);
-
+            var version = rootSeq.ReadInt32();
             if (version != 0)
             {
                 throw new SnmpDecodeException(
                     $"Expected version V1(0) found {version}");
             }
 
-            var community = rootSeq.ReadOctetString();
-
-            var pduType = rootSeq.PeekTag();
-
-            Pdu? pdu = null;
-
-            if (pduType == SnmpAsnTags.GetResponseMsg)
+            var community = OctetString.ReadFrom(rootSeq);
+            var pdu = Pdu.ReadPdu(rootSeq);
+            rootSeq.ThrowIfNotEmpty();
+            if (pdu is not (ResponsePdu or GetRequestPdu or GetNextRequestPdu or SetRequestPdu or TrapPdu))
             {
-                pdu = ResponsePdu.ReadFrom(rootSeq);
-            }
-            else if (pduType == SnmpAsnTags.GetMsg)
-            {
-                pdu = GetRequestPdu.ReadFrom(rootSeq);
-            }
-            else if (pduType == SnmpAsnTags.GetNextMsg)
-            {
-                pdu = GetNextRequestPdu.ReadFrom(rootSeq);
-            }
-            else if (pduType == SnmpAsnTags.SetMsg)
-            {
-                pdu = SetRequestPdu.ReadFrom(rootSeq);
-            }
-            else if (pduType == SnmpAsnTags.TrapMsg)
-            {
-                pdu = TrapPdu.ReadFrom(rootSeq);
+                throw new SnmpDecodeException(
+                    $"Unexpected PDU type {pdu.PduType} found in V1 message");
             }
 
             return new SnmpV1Message
             {
-                Community = new OctetString(community),
-                Scope = pdu!
+                Community = community,
+                Scope = pdu,
+                RawBytes = rawBytes
             };
         }
     }

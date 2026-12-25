@@ -36,8 +36,7 @@ namespace Lextm.SharpSnmpLib.Messaging
 
             try
             {
-                var reader = new AsnReader(incomingMessage, AsnEncodingRules.BER);
-                message = SnmpV2Message.ReadFrom(reader);
+                message = SnmpDecoder.Decode(incomingMessage, SnmpV2Message.ReadFrom);
                 sendPduHandle = message.Scope!.RequestId;
                 securityName = ((SnmpV2Message)message).Community;
                 securityModel = (SecurityModel)(int)message.ProtocolVersion;
@@ -48,6 +47,11 @@ namespace Lextm.SharpSnmpLib.Messaging
                 }
 
                 return true;
+            }
+            catch (SnmpDecodeException)
+            {
+                result = MessageProcessingResult.BadEncoding;
+                return false;
             }
             catch
             {

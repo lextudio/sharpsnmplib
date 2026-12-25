@@ -43,6 +43,12 @@ namespace Lextm.SharpSnmpLib
         public readonly static Asn1Tag Counter64 = new(TagClass.Application, 6);
 
         /// <summary>
+        /// The application tag for the <c>UInteger32</c> syntax of RFC 1442. RFC 1902 replaced it with
+        /// <see cref="Unsigned32"/>, but some agents still send it.
+        /// </summary>
+        internal readonly static Asn1Tag UInteger32 = new(TagClass.Application, 7);
+
+        /// <summary>
         /// The universal ASN.1 INTEGER tag used for <c>Integer32</c>.
         /// </summary>
         public readonly static Asn1Tag Integer32 = Asn1Tag.Integer;

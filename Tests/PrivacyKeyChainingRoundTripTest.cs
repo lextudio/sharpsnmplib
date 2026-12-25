@@ -104,7 +104,7 @@ namespace DotNetSnmp.Test
             {
                 privacy.DecryptMessage(message);
             }
-            catch (AsnContentException)
+            catch (SnmpDecodeException)
             {
                 return; // expected: garbage does not parse
             }

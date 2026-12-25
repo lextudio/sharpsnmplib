@@ -52,14 +52,7 @@ namespace Lextm.SharpSnmpLib
         /// </summary>
         public static GetBulkRequestPdu ReadFrom(AsnReader reader)
         {
-            var seq = reader.ReadSequence(
-                expectedTag: SnmpAsnTags.BulkMsg);
-
-            seq.TryReadInt32(out var requestId);
-            seq.TryReadInt32(out var nonRepeaters);
-            seq.TryReadInt32(out var maxRepetitions);
-
-            var bindings = VarBindList.ReadFrom(seq);
+            var (requestId, nonRepeaters, maxRepetitions, bindings) = ReadFields(reader, SnmpAsnTags.BulkMsg);
 
             return new GetBulkRequestPdu
             {

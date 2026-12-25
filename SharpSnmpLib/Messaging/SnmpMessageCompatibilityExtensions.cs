@@ -155,4 +155,24 @@ public static class SnmpMessageCompatibilityExtensions
 
         return message.Encode();
     }
+    // The text of a parsed message, which is the same as that of the message class for its PDU type.
+    internal static string Describe(ISnmpMessage message, OctetString user, Pdu? pdu)
+    {
+        if (pdu is TrapPdu)
+        {
+            return $"SNMPv1 trap: {pdu}";
+        }
+
+        var name = pdu switch
+        {
+            GetRequestPdu => "GET request message",
+            GetNextRequestPdu => "GET NEXT request message",
+            GetBulkRequestPdu => "GET BULK request message",
+            SetRequestPdu => "SET request message",
+            ResponsePdu => "Response message",
+            ReportPdu => "REPORT request message",
+            _ => "SNMP message"
+        };
+        return $"{name}: version: {message.ProtocolVersion}; {user}; {pdu}";
+    }
 }

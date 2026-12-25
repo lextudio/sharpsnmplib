@@ -1,5 +1,6 @@
 using Lextm.SharpSnmpLib;
 using System.Formats.Asn1;
+using System.Globalization;
 
 namespace Lextm.SharpSnmpLib
 {
@@ -28,6 +29,21 @@ namespace Lextm.SharpSnmpLib
                 Value,
                 tag: AsnTypes.Gauge32);
         }
+
+        /// <summary>
+        /// Reads a value from an ASN.1 reader.
+        /// </summary>
+        public static Gauge32 ReadFrom(AsnReader reader)
+        {
+            var tag = reader.PeekTag() == AsnTypes.UInteger32 ? AsnTypes.UInteger32 : AsnTypes.Gauge32;
+            return new(reader.ReadUInt32(tag));
+        }
+
+        /// <summary>
+        /// Returns a string representation of this value.
+        /// </summary>
+        public override string ToString() => Value.ToString(CultureInfo.InvariantCulture);
+
         /// <summary>
         /// Deconstructs the value into its components.
         /// </summary>

@@ -6,8 +6,8 @@ We provide security updates for each version until its End-of-Life (EOL) date. B
 
 | Version | Latest Release | End of Life | Notes                     |
 | ------- | -------------- | ----------- | ------------------------- |
-| 13.0    | 13.0.0-beta.3  | TBD         | Preview, new design       |
-| 12.5    | 12.5.7         | TBD         | EOL to be determined      |
+| 13.0    | 13.0.0         | TBD         | Current release           |
+| 12.5    | 12.5.12        | TBD         | EOL to be determined      |
 | < 12.5  | -              | Reached EOL | Upgrade to 12.5.x         |
 
 ## Version Support Guidelines

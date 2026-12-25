@@ -23,5 +23,19 @@ namespace Lextm.SharpSnmpLib
         {
             writer.WriteNull(tag: SnmpAsnTags.EndOfMibView);
         }
+
+        /// <summary>
+        /// Reads a value from an ASN.1 reader.
+        /// </summary>
+        public static EndOfMibView ReadFrom(AsnReader reader)
+        {
+            reader.ReadNull(SnmpAsnTags.EndOfMibView);
+            return new();
+        }
+
+        /// <summary>
+        /// Returns a string representation of this value.
+        /// </summary>
+        public override string ToString() => nameof(EndOfMibView);
     }
 }

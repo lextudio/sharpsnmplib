@@ -203,8 +203,7 @@ namespace Lextm.SharpSnmpLib
                         AddMember(tag, "Sequence", tagValue, indentLevel, size);
                         break;
                     }
-                    else if (tag == SnmpAsnTags.GetMsg
-                        || tag == SnmpAsnTags.GetResponseMsg)
+                    else if (tag.TagClass == TagClass.ContextSpecific && tag.IsConstructed)
                     {
                         stack.Push((reader, indentLevel));
                         stack.Push((
@@ -221,19 +220,6 @@ namespace Lextm.SharpSnmpLib
                     {
                         tagValue = reader.ReadGeneralizedTime();
                     }
-                    else if (tag == Asn1Tag.Integer)
-                    {
-                        tagValue = reader.ReadInteger();
-                    }
-                    else if (tag == Asn1Tag.Null)
-                    {
-                        reader.ReadNull();
-                        tagValue = "NULL";
-                    }
-                    else if (tag == Asn1Tag.ObjectIdentifier)
-                    {
-                        tagValue = reader.ReadObjectIdentifier();
-                    }
                     else if (tag == Asn1Tag.ConstructedOctetString
                         || tag == Asn1Tag.PrimitiveOctetString)
                     {
@@ -243,9 +229,9 @@ namespace Lextm.SharpSnmpLib
                             var maybeTag = octetStringReader.PeekTag();
                             if (maybeTag == Asn1Tag.Sequence)
                             {
+                                var nestedSeqReader = octetStringReader.ReadSequence();
                                 _ = reader.ReadOctetString();
                                 AddMember(tag, "OctetString", tagValue, indentLevel, size, true);
-                                var nestedSeqReader = octetStringReader.ReadSequence();
                                 stack.Push((reader, indentLevel));
                                 stack.Push((nestedSeqReader, indentLevel + 4));
                                 AddMember(Asn1Tag.Sequence, "Sequence", tagValue, indentLevel + 2, size);
@@ -257,10 +243,7 @@ namespace Lextm.SharpSnmpLib
                             // Nested sequence reading is optional; failures are silently ignored
                         }
 
-                        tagValue = OctetString.ReadFrom(reader)
-                            .ToString()
-                            .Split(":")[1]
-                            .Replace(" ", "");
+                        tagValue = Convert.ToHexString(reader.ReadOctetString());
                     }
                     else if (tag == Asn1Tag.SetOf)
                     {
@@ -270,50 +253,18 @@ namespace Lextm.SharpSnmpLib
                     {
                         tagValue = reader.ReadUtcTime();
                     }
-                    else if (tag == AsnTypes.Counter32)
-                    {
-                        reader.TryReadUInt32(out var uint32, AsnTypes.Counter32);
-                        tagValue = uint32;
-                    }
-                    else if (tag == AsnTypes.Gauge32)
-                    {
-                        reader.TryReadUInt32(out var uint32, AsnTypes.Gauge32);
-                        tagValue = uint32;
-                    }
-                    else if (tag == AsnTypes.IpAddress)
-                    {
-                        reader.ReadOctetString(AsnTypes.IpAddress);
-                    }
-                    else if (tag == AsnTypes.TimeTicks)
-                    {
-                        reader.TryReadUInt32(out var uint32, AsnTypes.TimeTicks);
-                        tagValue = uint32;
-                    }
-                    else if (tag == AsnTypes.Unsigned32)
-                    {
-                        reader.TryReadUInt32(out var uint32, AsnTypes.Unsigned32);
-                        tagValue = uint32;
-                    }
-                    else if (tag == SnmpAsnTags.NoSuchObject)
-                    {
-                        reader.ReadNull();
-                    }
-                    else if (tag == SnmpAsnTags.NoSuchInstance)
-                    {
-                        reader.ReadNull();
-                    }
-                    else if (tag == SnmpAsnTags.EndOfMibView)
-                    {
-                        reader.ReadNull();
-                    }
-                    else if (tag == AsnTypes.Counter64)
-                    {
-                        var c64 = Counter64.ReadFrom(reader);
-                        tagValue = c64.Value;
-                    }
                     else
                     {
-                        Console.WriteLine("???");
+                        try
+                        {
+                            tagValue = DataFactory.ReadValue(new AsnReader(ber, AsnEncodingRules.BER));
+                        }
+                        catch (AsnContentException)
+                        {
+                            tagValue = Convert.ToHexString(val.Span);
+                        }
+
+                        reader.ReadEncodedValue();
                     }
 
                     AddMember(tag, tagName, tagValue, indentLevel, size);

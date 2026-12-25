@@ -156,19 +156,19 @@ public sealed class SecurityParameters
 
         if (message.ProtocolVersion == VersionCode.V3)
         {
-            var parsed = SnmpV3Message.ReadFrom(new AsnReader(message.Encode(), AsnEncodingRules.BER));
+            var parsed = SnmpDecoder.Decode(message.Encode(), SnmpV3Message.ReadFrom);
             return new SecurityParameters(parsed.SecurityParameters);
         }
 
         if (message.ProtocolVersion == VersionCode.V2)
         {
-            var parsed = SnmpV2Message.ReadFrom(new AsnReader(message.Encode(), AsnEncodingRules.BER));
+            var parsed = SnmpDecoder.Decode(message.Encode(), SnmpV2Message.ReadFrom);
             return Create(parsed.Community);
         }
 
         if (message.ProtocolVersion == VersionCode.V1)
         {
-            var parsed = SnmpV1Message.ReadFrom(new AsnReader(message.Encode(), AsnEncodingRules.BER));
+            var parsed = SnmpDecoder.Decode(message.Encode(), SnmpV1Message.ReadFrom);
             return Create(parsed.Community);
         }
 

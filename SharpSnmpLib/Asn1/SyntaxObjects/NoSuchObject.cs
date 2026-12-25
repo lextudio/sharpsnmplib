@@ -19,5 +19,19 @@ namespace Lextm.SharpSnmpLib
         {
             writer.WriteNull(tag: SnmpAsnTags.NoSuchObject);
         }
+
+        /// <summary>
+        /// Reads a value from an ASN.1 reader.
+        /// </summary>
+        public static NoSuchObject ReadFrom(AsnReader reader)
+        {
+            reader.ReadNull(SnmpAsnTags.NoSuchObject);
+            return new();
+        }
+
+        /// <summary>
+        /// Returns a string representation of this value.
+        /// </summary>
+        public override string ToString() => nameof(NoSuchObject);
     }
 }

@@ -110,11 +110,17 @@ Measured with `api-compare/api-parity` (run `dotnet run -c Release` in that fold
 - **Affected types**: `SnmpException`, `OperationException`, `ErrorException`, `TimeoutException`.
 - **Migration guidance**: log or transfer the properties you need instead of serializing the exception. Their inheritance and `ToString()` output follow v12, except that `ErrorException.ToString()` without a response returns the message and agent instead of an empty string.
 
-## [Behavior] Sequences not yet equivalent to v12
+## [Behavior] Decoding of values and messages
 
-- **Root cause**: nested sequences are kept in encoded form by the parser.
-- **Affected types**: `DataFactory`, `Sequence`, `VarBindList`.
-- **Migration guidance**: do not rely on a parsed nested sequence being a `Sequence` instance. A variable binding whose value is a sequence still throws `NotImplementedException`.
+- **Root cause**: v13 decodes with `System.Formats.Asn1`. Values are decoded as in v12, with the differences below.
+- **Affected types**: `DataFactory`, `Sequence`, `MessageFactory`, `SnmpDecodeException`.
+- **Migration guidance**:
+  - Malformed data is reported with `SnmpDecodeException`, which derives from `SnmpException`. Its `InnerException` is the `AsnContentException` with the details. The public `ReadFrom` methods throw `AsnContentException` directly.
+  - A null value with content, an inform without `sysUpTime.0` and `snmpTrapOID.0`, and a bulk request, v2 trap, inform or report in a v1 message are refused.
+  - A PDU is not accepted as the value of a variable, and sequences can be nested up to 32 levels.
+  - `DataFactory.CreateSnmpData` returns a `Sequence` for every sequence, as in v12. Earlier v13 previews could return a `Scope` or `VarBindList`. Use `new Scope(sequence)` to read a scoped PDU.
+  - `Sequence.GetLengthBytes()` returns `null` for parsed sequences.
+  - `DataFactory.CreateSnmpData(Stream)` reads the stream to its end, so it cannot be called again for the next value.
 
 ## [Behavior] Responses must match their request
 

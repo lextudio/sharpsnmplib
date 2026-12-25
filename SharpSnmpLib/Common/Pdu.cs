@@ -106,6 +106,40 @@ namespace Lextm.SharpSnmpLib
         }
 
         /// <summary>
+        /// Reads a PDU of any type.
+        /// </summary>
+        /// <exception cref="AsnContentException">The PDU is malformed or its type is unknown.</exception>
+        internal static Pdu ReadPdu(AsnReader reader)
+        {
+            var tag = reader.PeekTag();
+            return
+                tag == SnmpAsnTags.GetMsg ? GetRequestPdu.ReadFrom(reader) :
+                tag == SnmpAsnTags.GetNextMsg ? GetNextRequestPdu.ReadFrom(reader) :
+                tag == SnmpAsnTags.GetResponseMsg ? ResponsePdu.ReadFrom(reader) :
+                tag == SnmpAsnTags.SetMsg ? SetRequestPdu.ReadFrom(reader) :
+                tag == SnmpAsnTags.TrapMsg ? TrapPdu.ReadFrom(reader) :
+                tag == SnmpAsnTags.BulkMsg ? GetBulkRequestPdu.ReadFrom(reader) :
+                tag == SnmpAsnTags.InformMsg ? InformRequestPdu.ReadFrom(reader) :
+                tag == SnmpAsnTags.Trap2Msg ? TrapV2Pdu.ReadFrom(reader) :
+                tag == SnmpAsnTags.ReportMsg ? ReportPdu.ReadFrom(reader) :
+                throw new AsnContentException($"Unexpected PDU type: {tag}.");
+        }
+
+        /// <summary>
+        /// Reads the fields that all PDUs but the SNMP v1 trap have. Bulk requests use the second and third
+        /// for the non-repeaters and the maximum of repetitions.
+        /// </summary>
+        private protected static (int RequestId, int ErrorStatus, int ErrorIndex, VarBindList VariableBindings) ReadFields(
+            AsnReader reader,
+            Asn1Tag expectedTag)
+        {
+            var sequence = reader.ReadSequence(expectedTag);
+            var fields = (sequence.ReadInt32(), sequence.ReadInt32(), sequence.ReadInt32(), VarBindList.ReadFrom(sequence));
+            sequence.ThrowIfNotEmpty();
+            return fields;
+        }
+
+        /// <summary>
         /// Copies the PDU data to another PDU.
         /// </summary>
         /// <param name="pdu">The PDU to copy to.</param>

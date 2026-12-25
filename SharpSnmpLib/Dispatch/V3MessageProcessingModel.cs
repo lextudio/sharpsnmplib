@@ -41,8 +41,7 @@ namespace Lextm.SharpSnmpLib.Messaging
 
             try
             {
-                var reader = new AsnReader(incomingMessage, AsnEncodingRules.BER);
-                var v3Message = SnmpV3Message.ReadFrom(reader);
+                var v3Message = SnmpDecoder.Decode(incomingMessage, SnmpV3Message.ReadFrom);
 
                 // Extract basic security information
                 securityModel = v3Message.Header.MsgSecurityModel;
@@ -117,7 +116,7 @@ namespace Lextm.SharpSnmpLib.Messaging
                 message = v3Message;
                 return true;
             }
-            catch (AsnContentException)
+            catch (SnmpDecodeException)
             {
                 result = MessageProcessingResult.BadEncoding;
                 return false;

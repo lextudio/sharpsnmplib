@@ -51,8 +51,12 @@ namespace Lextm.SharpSnmpLib
         /// <summary>Initializes from a Sequence (legacy compatibility).</summary>
         public Scope(Sequence data)
         {
-            ContextName = string.Empty;
-            Pdu = new GetRequestPdu();
+            ArgumentNullException.ThrowIfNull(data);
+
+            var scope = SnmpDecoder.Decode(data.Encode(), ReadFrom);
+            ContextEngineId = scope.ContextEngineId;
+            ContextName = scope.ContextName;
+            Pdu = scope.Pdu;
         }
 
         /// <summary>
@@ -128,7 +132,6 @@ namespace Lextm.SharpSnmpLib
         /// <param name="reader">The ASN.1 reader containing the encoded scope data.</param>
         /// <returns>A new instance of the Scope class populated with the deserialized data.</returns>
         /// <exception cref="AsnContentException">Thrown when an unexpected PDU type is encountered.</exception>
-        /// <exception cref="NotImplementedException">Thrown when a PDU type is recognized but not yet implemented.</exception>
         /// <remarks>
         /// This method handles the deserialization of various PDU types within the scope
         /// and constructs the appropriate PDU object based on the detected type.
@@ -145,44 +148,14 @@ namespace Lextm.SharpSnmpLib
 
             var pduType = seq.PeekTag();
 
-            Pdu? pdu = null;
-            if (pduType == SnmpAsnTags.GetResponseMsg)
-            {
-                pdu = ResponsePdu.ReadFrom(seq);
-            }
-            else if (pduType == SnmpAsnTags.GetMsg)
-            {
-                pdu = GetRequestPdu.ReadFrom(seq);
-            }
-            else if (pduType == SnmpAsnTags.GetNextMsg)
-            {
-                pdu = GetNextRequestPdu.ReadFrom(seq);
-            }
-            else if (pduType == SnmpAsnTags.SetMsg)
-            {
-                pdu = SetRequestPdu.ReadFrom(seq);
-            }
-            else if (pduType == SnmpAsnTags.BulkMsg)
-            {
-                pdu = GetBulkRequestPdu.ReadFrom(seq);
-            }
-            else if (pduType == SnmpAsnTags.InformMsg)
-            {
-                pdu = InformRequestPdu.ReadFrom(seq);
-            }
-            else if (pduType == SnmpAsnTags.Trap2Msg)
-            {
-                pdu = TrapV2Pdu.ReadFrom(seq);
-            }
-            else if (pduType == SnmpAsnTags.ReportMsg)
-            {
-                pdu = ReportPdu.ReadFrom(seq);
-            }
-            else
+            if (pduType == SnmpAsnTags.TrapMsg)
             {
                 throw new AsnContentException(
                     $"Unexpected PDU type: {pduType}");
             }
+
+            var pdu = Pdu.ReadPdu(seq);
+            seq.ThrowIfNotEmpty();
 
             return new()
             {

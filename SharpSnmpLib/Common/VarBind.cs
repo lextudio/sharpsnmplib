@@ -66,6 +66,18 @@ namespace Lextm.SharpSnmpLib
         }
 
         /// <summary>
+        /// Reads a value from an ASN.1 reader.
+        /// </summary>
+        public static Variable ReadFrom(AsnReader reader)
+        {
+            var sequence = reader.ReadSequence();
+            var id = ObjectIdentifier.ReadFrom(sequence);
+            var data = DataFactory.ReadValue(sequence);
+            sequence.ThrowIfNotEmpty();
+            return new(id, data);
+        }
+
+        /// <summary>
         /// Deconstructs the value into its components.
         /// </summary>
         public void Deconstruct(out string name, out object value)
@@ -79,7 +91,7 @@ namespace Lextm.SharpSnmpLib
         /// </summary>
         public override string ToString()
         {
-            return $"{Id} = {Data}";
+            return $"Variable: Id: {Id}; Data: {Data}";
         }
 
         /// <summary>

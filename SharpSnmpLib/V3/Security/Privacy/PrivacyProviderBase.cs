@@ -75,9 +75,8 @@ namespace Lextm.SharpSnmpLib.Security
                     rentedArray
                 );
 
-                // Parse the decrypted Scoped PDU
-                var asnReader = new System.Formats.Asn1.AsnReader(rentedArray, System.Formats.Asn1.AsnEncodingRules.BER);
-                message.Scope = Scope.ReadFrom(asnReader);
+                // The rented array can be longer than the scoped PDU.
+                message.Scope = SnmpDecoder.Decode(rentedArray.AsMemory(0, message.EncryptedScopedPdu.Length), Scope.ReadFrom);
             }
             finally
             {

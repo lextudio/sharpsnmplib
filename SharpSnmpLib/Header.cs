@@ -45,13 +45,10 @@ public sealed class Header
             throw new ArgumentNullException(nameof(data));
         }
 
-        var writer = new AsnWriter(AsnEncodingRules.BER);
-        data.WriteTo(writer);
-        var fields = new AsnReader(writer.Encode(), AsnEncodingRules.BER).ReadSequence();
-        _messageId = (int)fields.ReadInteger();
-        _maxSize = (int)fields.ReadInteger();
-        var flags = fields.ReadOctetString();
-        SecurityLevel = ToSecurityLevel((MsgFlag)(flags.Length > 0 ? flags[0] : 0));
+        var header = SnmpDecoder.Decode(data.Encode(), HeaderData.ReadFrom);
+        _messageId = header.MsgId;
+        _maxSize = header.MsgMaxSize;
+        SecurityLevel = ToSecurityLevel(header.MsgFlags);
     }
 
     /// <summary>
@@ -150,7 +147,7 @@ public sealed class Header
             return new Header(report.Message.Header);
         }
 
-        var parsed = SnmpV3Message.ReadFrom(new AsnReader(message.Encode(), AsnEncodingRules.BER));
+        var parsed = SnmpDecoder.Decode(message.Encode(), SnmpV3Message.ReadFrom);
         return new Header(parsed.Header);
     }
 

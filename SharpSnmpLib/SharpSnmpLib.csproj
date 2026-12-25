@@ -19,7 +19,7 @@
     <NeutralLanguage>en-US</NeutralLanguage>
     <Authors>Malcolm Crowe,Lex Li,and other contributors.</Authors>
     <Description>C# SNMP (SharpSNMP) Library is an open source library for developers who target Microsoft .NET platforms. It's developed in C# and can be used for F#, VB.NET, Oxygene, and more.</Description>
-    <Summary>C# SNMP (SharpSNMP) Library is an open source library for developers who target Microsoft .NET platforms. It's developed in C# and can be used for F#, VB.NET, Oxygene, and more. It supports .NET 8 and above.</Summary>
+    <Summary>C# SNMP (SharpSNMP) Library is an open source library for developers who target Microsoft .NET platforms. It's developed in C# and can be used for F#, VB.NET, Oxygene, and more. It supports .NET 10 and above.</Summary>
     <PackageRequireLicenseAcceptance>true</PackageRequireLicenseAcceptance>
     <PackageProjectUrl>https://docs.sharpsnmp.com/</PackageProjectUrl>
     <RepositoryUrl>https://github.com/lextudio/sharpsnmplib.git</RepositoryUrl>

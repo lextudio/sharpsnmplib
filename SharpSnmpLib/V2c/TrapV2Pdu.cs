@@ -52,22 +52,14 @@ namespace Lextm.SharpSnmpLib
         /// </summary>
         public static TrapV2Pdu ReadFrom(AsnReader reader)
         {
-            var seq = reader.ReadSequence(
-                expectedTag: SnmpAsnTags.Trap2Msg);
-
-            seq.TryReadInt32(out var requestId);
-            seq.TryReadInt32(out _);
-            seq.TryReadInt32(out _);
-
-            var bindings = VarBindList.ReadFrom(seq);
-            var time = bindings.Remove(0);
-            var enterprise = bindings.Remove(0);
+            var (requestId, _, _, bindings) = ReadFields(reader, SnmpAsnTags.Trap2Msg);
+            var (time, enterprise) = bindings.RemoveTrapHeader();
 
             return new TrapV2Pdu
             {
                 RequestId = requestId,
-                TimeStamp = ((TimeTicks)time.Data).Value,
-                Enterprise = (ObjectIdentifier)enterprise.Data,
+                TimeStamp = time.Value,
+                Enterprise = enterprise,
                 VariableBindings = bindings
             };
         }

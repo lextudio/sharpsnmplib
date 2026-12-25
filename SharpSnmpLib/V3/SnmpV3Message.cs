@@ -1,4 +1,5 @@
 using Lextm.SharpSnmpLib;
+using Lextm.SharpSnmpLib.Messaging;
 using Lextm.SharpSnmpLib.Security;
 using System.Formats.Asn1;
 
@@ -76,27 +77,25 @@ namespace Lextm.SharpSnmpLib
             }
         }
 
+        /// <inheritdoc/>
+        public override string ToString() => SnmpMessageCompatibilityExtensions.Describe(this, SecurityParameters.SecurityName, Scope?.Pdu);
+
         /// <summary>
         /// Reads a value from an ASN.1 reader.
         /// </summary>
         public static SnmpV3Message ReadFrom(AsnReader reader)
         {
+            var rawBytes = reader.PeekEncodedValue().ToArray();
+
             // Message ::= SEQUENCE
             var rootSeq = reader.ReadSequence(expectedTag: Asn1Tag.Sequence);
 
             // version INTEGER
-            if (!rootSeq.TryReadInt32(out int messageVersion))
+            var version = rootSeq.ReadInt32();
+            if (version != (int)VersionCode.V3)
             {
                 throw new SnmpDecodeException(
-                    "Cannot read 'version' number");
-            }
-
-            var version = (VersionCode)messageVersion;
-
-            if (version != VersionCode.V3)
-            {
-                throw new ArgumentNullException(
-                    $"expected version: 3 found: {version}");
+                    $"Expected version V3(3) found {version}");
             }
 
             var globalData = HeaderData.ReadFrom(rootSeq);
@@ -106,7 +105,8 @@ namespace Lextm.SharpSnmpLib
             var msg = new SnmpV3Message
             {
                 Header = globalData,
-                SecurityParameters = usmSecurityParams
+                SecurityParameters = usmSecurityParams,
+                RawBytes = rawBytes
             };
 
             if (globalData.MsgFlags.HasFlag(MsgFlag.Priv))
@@ -118,6 +118,7 @@ namespace Lextm.SharpSnmpLib
                 msg.Scope = Lextm.SharpSnmpLib.Scope.ReadFrom(rootSeq);
             }
 
+            rootSeq.ThrowIfNotEmpty();
             return msg;
         }
     }

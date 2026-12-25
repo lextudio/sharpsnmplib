@@ -1,5 +1,6 @@
 ﻿using Lextm.SharpSnmpLib;
 using System.Formats.Asn1;
+using System.Globalization;
 
 namespace Lextm.SharpSnmpLib
 {
@@ -38,15 +39,14 @@ namespace Lextm.SharpSnmpLib
         /// <summary>
         /// Returns a string representation of this value.
         /// </summary>
-        public override string ToString() => Value.ToString();
+        public override string ToString() => Value.ToString(CultureInfo.InvariantCulture);
 
         /// <summary>
         /// Reads a value from an ASN.1 reader.
         /// </summary>
         public static Integer32 ReadFrom(AsnReader reader)
         {
-            reader.TryReadInt32(out var value);
-            return new(value);
+            return new(reader.ReadInt32());
         }
 
         /// <summary>

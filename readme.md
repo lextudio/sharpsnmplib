@@ -13,7 +13,7 @@ C# SNMP Library (#SNMP) is a comprehensive SNMP (Simple Network Management Proto
 - **Agent and Manager:** Enable both SNMP agent and manager development.
 - **Asynchronous Operations:** Utilize async/await for non-blocking operations with easy cancellation support.
 - **Extensible:** Easily extend and customize to fit your needs.
-- **Cross-Platform:** Compatible with latest platforms of .NET and .NET Framework.
+- **Cross-Platform:** Compatible with .NET 10 and above. Version 12.5 supports .NET Framework.
 
 Enterprise MIB support is available in the [Pro Edition](https://pro.sharpsnmp.com).
 

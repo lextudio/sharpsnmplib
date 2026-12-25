@@ -69,14 +69,7 @@ namespace Lextm.SharpSnmpLib
         /// </summary>
         public static GetRequestPdu ReadFrom(AsnReader reader)
         {
-            var seq = reader.ReadSequence(
-                expectedTag: SnmpAsnTags.GetMsg);
-
-            seq.TryReadInt32(out var requestId);
-            seq.TryReadInt32(out var errorStatus);
-            seq.TryReadInt32(out var errorIndex);
-
-            var bindings = VarBindList.ReadFrom(seq);
+            var (requestId, errorStatus, errorIndex, bindings) = ReadFields(reader, SnmpAsnTags.GetMsg);
 
             return new GetRequestPdu
             {

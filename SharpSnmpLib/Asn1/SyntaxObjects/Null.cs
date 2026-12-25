@@ -26,11 +26,20 @@ namespace Lextm.SharpSnmpLib
         }
 
         /// <summary>
+        /// Reads a value from an ASN.1 reader.
+        /// </summary>
+        public static Null ReadFrom(AsnReader reader)
+        {
+            reader.ReadNull();
+            return Instance;
+        }
+
+        /// <summary>
         /// Returns a <see cref="String"/> that represents this <see cref="Null"/>.
         /// </summary>
         public override string ToString()
         {
-            return "NULL";
+            return "Null";
         }
     }
 }

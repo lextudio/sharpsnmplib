@@ -81,15 +81,16 @@ namespace Lextm.SharpSnmpLib.Security
 
             var engineId = innerSeq.ReadOctetString();
 
-            innerSeq.TryReadInt32(out var engineBoots);
+            var engineBoots = innerSeq.ReadInt32();
 
-            innerSeq.TryReadInt32(out var engineTime);
+            var engineTime = innerSeq.ReadInt32();
 
             var userName = innerSeq.ReadOctetString();
 
             var authParams = innerSeq.ReadOctetString();
 
             var privParams = innerSeq.ReadOctetString();
+            innerSeq.ThrowIfNotEmpty();
 
             return new()
             {
@@ -100,6 +101,36 @@ namespace Lextm.SharpSnmpLib.Security
                 AuthParams = authParams,
                 PrivParams = privParams
             };
+        }
+
+        /// <summary>
+        /// Finds the authentication parameters of an encoded message. The digest covers the message as it was sent,
+        /// with these bytes set to zero.
+        /// </summary>
+        internal static bool TryFindAuthParams(ReadOnlyMemory<byte> encodedMessage, out int offset, out int length)
+        {
+            offset = 0;
+            length = 0;
+            var message = new AsnReader(encodedMessage, AsnEncodingRules.BER).ReadSequence();
+            message.ReadEncodedValue(); // version
+            message.ReadEncodedValue(); // header
+            if (!message.TryReadPrimitiveOctetString(out var securityParameters))
+            {
+                return false;
+            }
+
+            var fields = new AsnReader(securityParameters, AsnEncodingRules.BER).ReadSequence();
+            fields.ReadEncodedValue(); // engine ID
+            fields.ReadEncodedValue(); // engine boots
+            fields.ReadEncodedValue(); // engine time
+            fields.ReadEncodedValue(); // user name
+            if (!fields.TryReadPrimitiveOctetString(out var authParams))
+            {
+                return false;
+            }
+
+            length = authParams.Length;
+            return encodedMessage.Span.Overlaps(authParams.Span, out offset);
         }
     }
 }

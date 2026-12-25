@@ -177,8 +177,7 @@ public sealed class Discovery
         await transport.SendAsync(outbound, receiver, token).ConfigureAwait(false);
 
         var incoming = await transport.ReceiveAsync(receiver, token).ConfigureAwait(false);
-        var reader = new AsnReader(incoming, AsnEncodingRules.BER);
-        var response = SnmpV3Message.ReadFrom(reader);
+        var response = SnmpDecoder.Decode(incoming, SnmpV3Message.ReadFrom);
         if (response.Header.MsgId != _messageId)
         {
             throw new SnmpException($"wrong response sequence: expected {_messageId}, received {response.Header.MsgId}");

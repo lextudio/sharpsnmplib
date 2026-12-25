@@ -25,6 +25,32 @@ namespace Lextm.SharpSnmpLib
         }
 
         /// <summary>
+        /// Reads a value from an ASN.1 reader.
+        /// </summary>
+        public static Opaque ReadFrom(AsnReader reader)
+        {
+            return new(reader.ReadOctetString(AsnTypes.Opaque));
+        }
+
+        /// <summary>
+        /// Determines whether both values have the same bytes.
+        /// </summary>
+        public bool Equals(Opaque other) => OctetString.AsSpan().SequenceEqual(other.OctetString);
+
+        /// <inheritdoc/>
+        public override int GetHashCode()
+        {
+            var hash = new HashCode();
+            hash.AddBytes(OctetString);
+            return hash.ToHashCode();
+        }
+
+        /// <summary>
+        /// Returns the bytes as hexadecimal text.
+        /// </summary>
+        public override string ToString() => ByteTool.Convert(GetRaw());
+
+        /// <summary>
         /// Performs a conversion to byte[].
         /// </summary>
         public static implicit operator byte[](Opaque o) => o.OctetString;

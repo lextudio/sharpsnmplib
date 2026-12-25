@@ -1,5 +1,6 @@
 using Lextm.SharpSnmpLib;
 using System.Formats.Asn1;
+using System.Globalization;
 
 namespace Lextm.SharpSnmpLib
 {
@@ -22,11 +23,13 @@ namespace Lextm.SharpSnmpLib
         /// </summary>
         public static Counter64 ReadFrom(AsnReader reader)
         {
-            reader.TryReadUInt64(
-                out var value,
-                expectedTag: AsnTypes.Counter64);
-            return new(value);
+            return new(reader.ReadUInt64(AsnTypes.Counter64));
         }
+
+        /// <summary>
+        /// Returns a string representation of this value.
+        /// </summary>
+        public override string ToString() => Value.ToString(CultureInfo.InvariantCulture);
 
         /// <summary>
         /// Deconstructs the value into its components.

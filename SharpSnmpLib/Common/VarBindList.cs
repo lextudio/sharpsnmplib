@@ -1,6 +1,5 @@
 ﻿using Lextm.SharpSnmpLib;
 using System.Collections;
-using System.Diagnostics;
 using System.Formats.Asn1;
 
 namespace Lextm.SharpSnmpLib
@@ -119,6 +118,21 @@ namespace Lextm.SharpSnmpLib
             _variableBindings.Clear();
         }
 
+        // SNMP v2 traps and informs start with sysUpTime.0 and snmpTrapOID.0.
+        internal (TimeTicks TimeStamp, ObjectIdentifier Enterprise) RemoveTrapHeader()
+        {
+            if (_variableBindings.Count < 2
+                || _variableBindings[0].Data is not TimeTicks time
+                || _variableBindings[1].Data is not ObjectIdentifier enterprise)
+            {
+                throw new AsnContentException("The notification does not start with its time stamp and identifier.");
+            }
+
+            _variableBindings.RemoveAt(0);
+            _variableBindings.RemoveAt(0);
+            return (time, enterprise);
+        }
+
         /// <inheritdoc/>
         public void WriteTo(AsnWriter writer)
         {
@@ -142,127 +156,11 @@ namespace Lextm.SharpSnmpLib
         /// </summary>
         public static VarBindList ReadFrom(AsnReader reader)
         {
-            Span<byte> ipAddressBuff = stackalloc byte[4];
-
             var sequence = reader.ReadSequence();
-
             var bindings = new VarBindList();
-
-            if (!sequence.HasData)
-            {
-                return bindings;
-            }
-
             while (sequence.HasData)
             {
-                if (bindings._variableBindings.Count >= MaxVariableBindings)
-                {
-                    throw new InvalidOperationException(
-                        $"Maximum variable bindings ({MaxVariableBindings}) exceeded during deserialization.");
-                }
-
-                var vbSeq = sequence.ReadSequence();
-                var oid = vbSeq.ReadObjectIdentifier();
-                var tag = vbSeq.PeekTag();
-
-                if (tag == Asn1Tag.PrimitiveOctetString
-                    || tag == Asn1Tag.ConstructedOctetString)
-                {
-                    var octets = vbSeq.ReadOctetString();
-
-                    bindings.Add(
-                        new(oid, new OctetString(octets)));
-                }
-                else if (tag == Asn1Tag.Integer)
-                {
-                    if (vbSeq.TryReadInt32(out var integer32, AsnTypes.Integer32))
-                    {
-                        bindings.Add(
-                            new(oid, new Integer32(integer32)));
-                    }
-                }
-                else if (tag == AsnTypes.Counter32)
-                {
-                    if (vbSeq.TryReadUInt32(out var uint32, AsnTypes.Counter32))
-                    {
-                        bindings.Add(
-                            new(oid, new Counter32(uint32)));
-                    }
-                }
-                else if (tag == AsnTypes.Gauge32)
-                {
-                    if (vbSeq.TryReadUInt32(out var uint32, AsnTypes.Gauge32))
-                    {
-                        bindings.Add(
-                            new(oid, new Gauge32(uint32)));
-                    }
-                }
-                else if (tag == AsnTypes.IpAddress)
-                {
-                    if (vbSeq.TryReadOctetString(
-                        ipAddressBuff,
-                        out var len,
-                        AsnTypes.IpAddress)
-                        && len == 4)
-                    {
-                        bindings.Add(
-                            new(oid, new IP(ipAddressBuff.ToArray())));
-                    }
-                }
-                else if (tag == AsnTypes.TimeTicks)
-                {
-                    if (vbSeq.TryReadUInt32(out var uint32, AsnTypes.TimeTicks))
-                    {
-                        bindings.Add(
-                            new(oid, new TimeTicks(uint32)));
-                    }
-                }
-                else if (tag == AsnTypes.Unsigned32)
-                {
-                    if (vbSeq.TryReadUInt32(out var uint32, AsnTypes.Unsigned32))
-                    {
-                        bindings.Add(
-                            new(oid, new Unsigned32(uint32)));
-                    }
-                }
-                else if (tag == Asn1Tag.ObjectIdentifier)
-                {
-                    var objId = vbSeq.ReadObjectIdentifier();
-                    bindings.Add(
-                           new(oid, new ObjectIdentifier(objId)));
-                }
-                else if (tag == SnmpAsnTags.NoSuchObject)
-                {
-                    bindings.Add(
-                           new(oid, new NoSuchObject()));
-                }
-                else if (tag == SnmpAsnTags.NoSuchInstance)
-                {
-                    bindings.Add(
-                           new(oid, new NoSuchInstance()));
-                }
-                else if (tag == SnmpAsnTags.EndOfMibView)
-                {
-                    bindings.Add(
-                           new(oid, new EndOfMibView()));
-                }
-                else if (tag == Asn1Tag.Null)
-                {
-                    bindings.Add(
-                           new(oid, Null.Instance));
-                }
-                else if (tag == Asn1Tag.Sequence)
-                {
-                    throw new NotImplementedException();
-                }
-                else if (tag == AsnTypes.Counter64)
-                {
-                    bindings.Add(new(oid, Counter64.ReadFrom(vbSeq)));
-                }
-                else
-                {
-                    Debug.WriteLine($"Unknown Tag {tag}");
-                }
+                bindings.Add(Variable.ReadFrom(sequence));
             }
 
             return bindings;

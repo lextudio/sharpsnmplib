@@ -135,12 +135,7 @@ public static class MessageFactory
                 ReadOnlyMemory<byte> messageData = reader.ReadEncodedValue();
 
                 // Use a temporary reader to peek at the version
-                var versionReader = new AsnReader(messageData, AsnEncodingRules.BER);
-                var rootSeq = versionReader.ReadSequence();
-                if (!rootSeq.TryReadInt32(out var messageVersion))
-                {
-                    throw new SnmpDecodeException("Failed to read SNMP version from message");
-                }
+                var messageVersion = new AsnReader(messageData, AsnEncodingRules.BER).ReadSequence().ReadInt32();
 
                 // Convert version number to enum
                 var version = (VersionCode)messageVersion;
@@ -152,16 +147,13 @@ public static class MessageFactory
                 switch (version)
                 {
                     case VersionCode.V1:
-                        var v1Parsed = Lextm.SharpSnmpLib.SnmpV1Message.ReadFrom(
+                        message = Lextm.SharpSnmpLib.SnmpV1Message.ReadFrom(
                             new AsnReader(messageData, AsnEncodingRules.BER));
-                        v1Parsed.RawBytes = messageData.ToArray();
-                        message = v1Parsed;
                         break;
 
                     case VersionCode.V2:
                         var v2Message = Lextm.SharpSnmpLib.SnmpV2Message.ReadFrom(
                             new AsnReader(messageData, AsnEncodingRules.BER));
-                        v2Message.RawBytes = messageData.ToArray();
                         message = v2Message.Scope?.Pdu is TrapV2Pdu
                             ? new TrapV2Message(v2Message)
                             : v2Message.Scope?.Pdu is InformRequestPdu
@@ -172,7 +164,6 @@ public static class MessageFactory
                     case VersionCode.V3:
                         var v3Message = Lextm.SharpSnmpLib.SnmpV3Message.ReadFrom(
                             new AsnReader(messageData, AsnEncodingRules.BER));
-                        v3Message.RawBytes = messageData.ToArray();
 
                         // For V3, handle security operations if message has security flags
                         // The state is attached to the inner message, because the trap and inform wrappers below
@@ -197,17 +188,9 @@ public static class MessageFactory
                 result.Add(message);
             }
         }
-        catch (AsnContentException ex)
+        catch (Exception ex) when (ex is not SnmpException)
         {
-            throw new SnmpDecodeException($"Error parsing SNMP message: {ex.Message}");
-        }
-        catch (SnmpDecodeException)
-        {
-            throw; // Just rethrow already formatted SNMP-specific exceptions
-        }
-        catch (Exception ex)
-        {
-            throw new SnmpDecodeException($"Error processing SNMP message: {ex.Message}");
+            throw new SnmpDecodeException($"Error parsing SNMP message: {ex.Message}", ex);
         }
 
         return result;

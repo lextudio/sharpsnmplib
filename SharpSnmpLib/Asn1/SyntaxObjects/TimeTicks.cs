@@ -39,10 +39,7 @@ namespace Lextm.SharpSnmpLib
         /// </summary>
         public static TimeTicks ReadFrom(AsnReader reader)
         {
-            reader.TryReadUInt32(
-                out var ticks,
-                expectedTag: AsnTypes.TimeTicks);
-            return new(ticks);
+            return new(reader.ReadUInt32(AsnTypes.TimeTicks));
         }
 
         /// <summary>

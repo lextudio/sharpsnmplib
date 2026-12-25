@@ -101,7 +101,9 @@ public static class ByteTool
     /// </summary>
     public static string Convert(this byte[] bytes)
     {
-        return Dump.BytesToHexString(bytes);
+        ArgumentNullException.ThrowIfNull(bytes);
+
+        return BitConverter.ToString(bytes).Replace('-', ' ');
     }
 
     /// <summary>

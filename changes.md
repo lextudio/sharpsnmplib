@@ -1,25 +1,35 @@
 # Release Notes
 
-## 13.0.0-beta.5 - Released on 2026-12-25
+## 13.0.0 - Released on 2026-12-25
 
 **NuGet Package**
 
-[![NuGet Version](https://img.shields.io/nuget/vpre/Lextm.SharpSnmpLib)
-](https://www.nuget.org/packages/Lextm.SharpSnmpLib/13.0.0-beta.5)
+[![NuGet Version](https://img.shields.io/nuget/v/Lextm.SharpSnmpLib)
+](https://www.nuget.org/packages/Lextm.SharpSnmpLib/13.0.0)
 
 **Supported Platforms**
 
-* .NET 10 and above.
+* .NET 10 and above. .NET Framework applications should stay on 12.5.x.
+
+**Changes Since 12.5**
+
+* New implementation based on `System.Formats.Asn1` and `Span<byte>`, with support for Native AOT and trimming.
+* Added SNMP over TCP, and `Messenger` overloads that take a transport.
+* Most v12 code compiles without changes, but must be recompiled. Read [the list of breaking changes](https://github.com/lextudio/sharpsnmplib/blob/master/incompatibility.md) before you upgrade.
 
 **Changes Since 13.0.0-beta.4**
 
-This is a security release. All users of earlier 13.0.0 betas should upgrade.
+This release has security fixes. All users of the 13.0.0 betas should upgrade.
 
 * Responses must match the source, community name, user, security level and engine of their request. Set `AcceptAnySource` of `BasicUdpTransport` for devices that answer from another address or port.
 * SNMPv3 traps and informs that fail verification are reported through `Parameters.IsInvalid`. Messages without authentication are not, so check `Header.SecurityLevel` too.
 * Added `UserRegistry.CheckTimeWindow` to report replayed SNMPv3 traps as invalid. It is off by default.
 * `Messenger` throws `ErrorException` when an agent answers with an error, as in v12. Earlier betas returned normally, even if a set operation was refused.
 * `BulkWalkV3Async` ends when OIDs do not increase, and a request is sent again only once after a time synchronization.
+* Variables with `Opaque`, `UInteger32` and sequence values are decoded as in v12. Earlier betas dropped them or refused the message, which could end a walk early.
+* Integers with extra or missing leading zeros are accepted, as in v12. Malformed and unsupported values are reported instead of dropped.
+* `SnmpDecodeException` derives from `SnmpException`, so handlers written for v12 work.
+* Restored the v12 `ToString` output of data types, variables and parsed messages, and the comparison of `IP` and `Opaque` by content.
 * Fixed DES privacy with SHA authentication (#707), and privacy providers that are shared between threads.
 * Fixed SNMP over TCP and the address and time types of v1 traps. Both do not interoperate with earlier 13.0.0 betas.
 * Fixed socket leaks in discovery and the `Discoverer` overloads that take a cancellation token.
